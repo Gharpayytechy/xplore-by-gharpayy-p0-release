@@ -52,7 +52,7 @@ export function DiscoveryPage() {
 export function SearchPage({ search }: { search: SearchValues }) {
   const navigate = useNavigate();
   const stays = filterStays(search);
-  const error = dateError(search.from, search.to);
+  const error = dateError(search.from, search.to, minimumNightsFor(search));
   const apply = (value: SearchValues) => void navigate({ to: '/explore/search', search: value });
   const activePurpose = personas.find((persona) => persona.slug === search.purpose)?.shortName;
   return (

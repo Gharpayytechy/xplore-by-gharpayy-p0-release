@@ -35,7 +35,7 @@ export function WhyXplore() {
       <div className="comparison-grid">
         <article><span className="eyebrow">HOTELS</span><h3>Useful when service comes first.</h3><p>Often easiest for a few nights, daily service and on-site facilities. For a longer stay, compare room layout, kitchen access, laundry and the total for all nights.</p></article>
         <article><span className="eyebrow">RENTAL LOCK-INS</span><h3>Useful when you know where you belong.</h3><p>A standard rental can offer more control and long-term value, but may bring a lease commitment, setup costs and notice terms. Read the actual agreement.</p></article>
-        <article className="comparison-feature"><span className="eyebrow">FLEXIBLE FURNISHED STAYS</span><h3>Useful for the in-between.</h3><p>Propose a furnished base for 5–28 nights, then confirm availability and a full-duration quote. Public PG pages advertise 1–12 months; shorter requests need approval.</p><Link to="/journeys/$slug" params={{ slug: 'relocating-employee' }}>See a transition journey <ArrowRight /></Link></article>
+        <article className="comparison-feature"><span className="eyebrow">FLEXIBLE FURNISHED STAYS</span><h3>Useful for the in-between.</h3><p>Propose a furnished base for 8–28 nights, then confirm availability and a full-duration quote. Public PG pages advertise 1–12 months; shorter requests need approval.</p><Link to="/journeys/$slug" params={{ slug: 'relocating-employee' }}>See a transition journey <ArrowRight /></Link></article>
       </div>
     </section>
   );
