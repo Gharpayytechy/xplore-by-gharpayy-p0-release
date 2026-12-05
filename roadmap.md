@@ -17,3 +17,10 @@ The previous eight-night/relocation-minimum notes are superseded by the final us
 - [x] Add overview, relocation, owners, tasks, reports and settings
 - [x] Verify rules, persistence, CSV, all admin routes/controls and 360/390/1440 layouts; run customer regressions
 - [x] Document ADMIN_RELEASE.md and production security blockers; commit without publishing
+
+# Local-only finance extension
+- [x] Extend inventory pricing with approved effective-date rules, packages, bulk preview and immutable history
+- [x] Connect versioned quotations, explicit reservations, invoices, collections and deposit ledger
+- [x] Add finance overview, safe CSV, A4 documents and v1 migration
+- [x] Verify finance rules, connected controls, persistence, customer regressions and 360/390/1440 layouts
+- [x] Document ADMIN_RELEASE.md / FINANCE_RELEASE.md, commit; no publication

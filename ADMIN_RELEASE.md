@@ -347,3 +347,13 @@ tail -25 /tmp/observability/build-errors.log
 Verification scripts, downloaded local CSVs and screenshots are under `/tmp/browser/admin/` (temporary sandbox evidence, not public app assets). Inspected overview 360/1440, quote dialog 390/1440, checked-in booking 1440 and earlier core screenshots. Captured all eleven admin routes at all requested widths, plus gallery preview, drawer, kanban and customer homepage.
 
 This report is committed with the local-only operations console. Commit message: **Add isolated xplore operations training console and release checks**. No publication action was taken.
+
+## Finance extension — 2026-12-05
+
+The existing console was extended, not rebuilt. `/admin/invoices` adds local pro formas, invoice drafts from explicit reservations, immutable issue numbers, collections, partial payments, receipts, deposit returns, credit notes and void reasons. Inventory now includes effective-date pricing, packages, bulk preview/replacement confirmation and history. Quotes support inventory quick capture, integer-paise charge snapshots, manual line tax, IST expiry, token/balance, explicit shared status and A4 print/save PDF. Dashboard and settings include finance records.
+
+The operations storage envelope remains version 1 for compatibility; its finance sub-schema is version 2. Missing finance records migrate legacy date rates without rewriting old quotations/bookings. Legacy quotes remain usable in their original booking flow; create a finance version for documents. Issue/payment/credit/void clear undo history.
+
+Current extension verification: **260 tests passed / 0 failed**, **245 browser checks passed / 0 failed** at 360/390/1440; final full suite includes customer regression tests. The initial circular schema initialization and A4 translate clipping were corrected and rechecked. Browser share intents were intercepted (3), no external message sent, no non-GET network writes, no page errors. Full exact URLs, data model, command history, evidence and limitations are in `FINANCE_RELEASE.md`. Prior release counts above are historical, not the current suite.
+
+Production publication remains blocked: no staff authentication/RBAC, protected deployment, durable concurrency, tamper-proof audit, retention, real payment reconciliation or legally verified tax invoice generation. Generic training WhatsApp share intents do not use the customer routing number or mark quotes shared.

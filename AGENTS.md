@@ -43,3 +43,9 @@ use the editor.
 - Keep /admin in an isolated layout and versioned browser provider; customer catalogue and selections are never written by admin actions, so local training cannot change public stay facts.
 - Normalize training entities and enforce all mutations through pure validated operations in the admin model; availability is unknown without a date cell, and reservations require an approved date-specific quote and explicit action.
 - Treat admin roles as configuration only, not security; no real PII, backend writes, messaging integrations or publication until verified server-side staff auth and deployment access controls exist.
+
+## Local training finance
+- Keep pricing rules, invoice ledgers and integer-paise arithmetic in the isolated finance model, extending existing quotations with immutable snapshots; this prevents rate revisions from rewriting approved offers or issued documents.
+- Preserve the version-1 operations envelope and migrate its missing finance sub-schema to version 2 on browser load; this retains legacy records and customer storage isolation.
+- Financial issue, credit, collection and void actions clear undo history; issued documents must not disappear through general-purpose undo.
+- Use generic training share intents only, never the configured customer routing phone; this avoids transmitting real contact details during local training.

@@ -20,6 +20,7 @@ import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminBookingsRouteImport } from './routes/admin.bookings'
 import { Route as AdminEnquiriesRouteImport } from './routes/admin.enquiries'
 import { Route as AdminInventoryRouteImport } from './routes/admin.inventory'
+import { Route as AdminInvoicesRouteImport } from './routes/admin.invoices'
 import { Route as AdminOwnersRouteImport } from './routes/admin.owners'
 import { Route as AdminPropertiesRouteImport } from './routes/admin.properties'
 import { Route as AdminQuotesRouteImport } from './routes/admin.quotes'
@@ -90,6 +91,11 @@ const AdminEnquiriesRoute = AdminEnquiriesRouteImport.update({
 const AdminInventoryRoute = AdminInventoryRouteImport.update({
   id: '/inventory',
   path: '/inventory',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminInvoicesRoute = AdminInvoicesRouteImport.update({
+  id: '/invoices',
+  path: '/invoices',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminOwnersRoute = AdminOwnersRouteImport.update({
@@ -184,6 +190,7 @@ export interface FileRoutesByFullPath {
   '/admin/bookings': typeof AdminBookingsRoute
   '/admin/enquiries': typeof AdminEnquiriesRoute
   '/admin/inventory': typeof AdminInventoryRoute
+  '/admin/invoices': typeof AdminInvoicesRoute
   '/admin/owners': typeof AdminOwnersRoute
   '/admin/properties': typeof AdminPropertiesRoute
   '/admin/quotes': typeof AdminQuotesRoute
@@ -211,6 +218,7 @@ export interface FileRoutesByTo {
   '/admin/bookings': typeof AdminBookingsRoute
   '/admin/enquiries': typeof AdminEnquiriesRoute
   '/admin/inventory': typeof AdminInventoryRoute
+  '/admin/invoices': typeof AdminInvoicesRoute
   '/admin/owners': typeof AdminOwnersRoute
   '/admin/properties': typeof AdminPropertiesRoute
   '/admin/quotes': typeof AdminQuotesRoute
@@ -241,6 +249,7 @@ export interface FileRoutesById {
   '/admin/bookings': typeof AdminBookingsRoute
   '/admin/enquiries': typeof AdminEnquiriesRoute
   '/admin/inventory': typeof AdminInventoryRoute
+  '/admin/invoices': typeof AdminInvoicesRoute
   '/admin/owners': typeof AdminOwnersRoute
   '/admin/properties': typeof AdminPropertiesRoute
   '/admin/quotes': typeof AdminQuotesRoute
@@ -272,6 +281,7 @@ export interface FileRouteTypes {
     | '/admin/bookings'
     | '/admin/enquiries'
     | '/admin/inventory'
+    | '/admin/invoices'
     | '/admin/owners'
     | '/admin/properties'
     | '/admin/quotes'
@@ -299,6 +309,7 @@ export interface FileRouteTypes {
     | '/admin/bookings'
     | '/admin/enquiries'
     | '/admin/inventory'
+    | '/admin/invoices'
     | '/admin/owners'
     | '/admin/properties'
     | '/admin/quotes'
@@ -328,6 +339,7 @@ export interface FileRouteTypes {
     | '/admin/bookings'
     | '/admin/enquiries'
     | '/admin/inventory'
+    | '/admin/invoices'
     | '/admin/owners'
     | '/admin/properties'
     | '/admin/quotes'
@@ -435,6 +447,13 @@ declare module '@tanstack/react-router' {
       path: '/inventory'
       fullPath: '/admin/inventory'
       preLoaderRoute: typeof AdminInventoryRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/invoices': {
+      id: '/admin/invoices'
+      path: '/invoices'
+      fullPath: '/admin/invoices'
+      preLoaderRoute: typeof AdminInvoicesRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/owners': {
@@ -556,6 +575,7 @@ interface AdminRouteChildren {
   AdminBookingsRoute: typeof AdminBookingsRoute
   AdminEnquiriesRoute: typeof AdminEnquiriesRoute
   AdminInventoryRoute: typeof AdminInventoryRoute
+  AdminInvoicesRoute: typeof AdminInvoicesRoute
   AdminOwnersRoute: typeof AdminOwnersRoute
   AdminPropertiesRoute: typeof AdminPropertiesRoute
   AdminQuotesRoute: typeof AdminQuotesRoute
@@ -570,6 +590,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminBookingsRoute: AdminBookingsRoute,
   AdminEnquiriesRoute: AdminEnquiriesRoute,
   AdminInventoryRoute: AdminInventoryRoute,
+  AdminInvoicesRoute: AdminInvoicesRoute,
   AdminOwnersRoute: AdminOwnersRoute,
   AdminPropertiesRoute: AdminPropertiesRoute,
   AdminQuotesRoute: AdminQuotesRoute,
