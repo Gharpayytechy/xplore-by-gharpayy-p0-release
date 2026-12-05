@@ -37,7 +37,13 @@ export function requirementErrors(r: Requirement, today = iso(new Date())) {
   const dep = depositError({ low: r.lowDeposit, max: r.maxDeposit ?? '' }); if (dep) e['deposit'] = dep;
   return e;
 }
-export function buildRequirementUrl(r: Requirement, purposeLabel: string, utm: Partial<Record<string, string>> = {}) {
+/** Same checks, but blank optional answers are allowed (used by /stay-here variants). Filled values are still validated. */
+export function optionalRequirementErrors(r: Requirement, today = iso(new Date())) {
+  const e = requirementErrors({ ...r, flexibleDates: r.flexibleDates || !r.from }, today);
+  if (!r.area) delete e['area']; if (!r.purpose) delete e['purpose']; if (!r.category && !r.accommodation) delete e['stay']; if (!r.budget.band) delete e['budget'];
+  return e;
+}
+export function buildRequirementUrl(r: Requirement, purposeLabel: string, utm: Partial<Record<string, string>> = {}, variant = '') {
   const lines = ['Hi Gharpayy! I’m interested in an xplore stay.', '', 'XPLORE STAY REQUIREMENT'];
   const add = (label: string, value: unknown) => { const t = String(value ?? '').trim(); if (t) lines.push(`${label}: ${t}`); };
   add('Area', r.area); add('Landmark / workplace / college', r.landmark);
@@ -52,7 +58,7 @@ export function buildRequirementUrl(r: Requirement, purposeLabel: string, utm: P
   const am = amenityLists(r.amenities ?? {}); add('Must-have amenities', am.must.join(', ')); add('Nice-to-have amenities', am.nice.join(', '));
   add('Deposit preference', depositText({ low: Boolean(r.lowDeposit), max: r.maxDeposit ?? '' })); add('Meals', r.meal); add('Kitchen', r.kitchen); add('Laundry', r.laundry); add('Arrival time', r.arrival); add('Notes', r.notes.slice(0, 300));
   add('Flexibility', [r.flexibleDates ? 'Dates flexible' : '', r.budgetFlexible ? 'Budget flexible' : ''].filter(Boolean).join(', '));
-  add('Channel', 'xplore stay-request page'); for (const k of utmKeys) add(k, utm[k]);
+  add('Channel', variant ? `xplore stay-here · ${variant}` : 'xplore stay-request page'); for (const k of utmKeys) add(k, utm[k]);
   lines.push('Please confirm availability and the complete stay price.');
   return `${officialContactUrl}${encodeURIComponent(lines.join('\n'))}`;
 }

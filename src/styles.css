@@ -1035,3 +1035,35 @@ select { border: 1px solid var(--border); border-radius: 6px; background: var(--
 .sr-priority { position:absolute; top:10px; right:10px; font-style:normal; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; background:var(--brand-yellow); color:var(--primary); }
 .sr-amenity[data-priority="nice"] .sr-priority { background:var(--secondary); color:var(--secondary-foreground); }
 .sr-amenity-cta { display:grid; gap:10px; margin-top:16px; justify-items:start; }
+
+/* /stay-here campaign variants */
+.sh-header { position:sticky; top:0; z-index:30; background:var(--background); border-bottom:1px solid var(--border); }
+.sh-header-inner { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; padding-top:10px; padding-bottom:10px; }
+.sh-skip { min-height:44px; white-space:nowrap; }
+@media (max-width: 380px) { .sh-skip { font-size:13px; padding-inline:10px; } }
+.sh-hero { display:grid; gap:18px; padding-top:20px; }
+.sh-hero h1 { font-size:clamp(28px,7vw,52px); line-height:1.08; }
+.sh-hero h1 em { font-style:normal; color:var(--primary); }
+.sh-hero .sr-trust li { border-color:var(--border); }
+@media (min-width: 1024px) { .sh-quick, .sh-lifestyle { grid-template-columns:minmax(0,1fr) 440px; align-items:start; } .sh-quick>.fine-print { grid-column:1/-1; } }
+.sh-form { border:1px solid var(--border); box-shadow:0 10px 30px -18px color-mix(in oklab, var(--primary) 40%, transparent); }
+.sh-sticky-send { position:sticky; bottom:12px; z-index:5; }
+.sh-card { max-width:640px; border:1px solid var(--border); }
+.sh-progress { height:6px; border-radius:999px; background:var(--muted); overflow:hidden; } .sh-progress span { display:block; height:100%; background:var(--brand-yellow); }
+.sh-choices { display:flex; flex-wrap:wrap; gap:8px; } .sh-choices button { min-height:44px; white-space:normal; height:auto; }
+.sh-step-nav { display:grid; grid-template-columns:auto 1fr 1fr; gap:8px; margin-top:8px; } .sh-step-nav>*:last-child { grid-column:auto; }
+.sh-review { display:grid; gap:6px; font-size:14px; } .sh-review div { display:grid; grid-template-columns:110px minmax(0,1fr); gap:8px; } .sh-review dt { color:var(--muted-foreground); }
+.sh-benefits { display:grid; gap:16px; } @media (min-width: 900px) { .sh-benefits { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+.sh-benefits h3 { font-weight:700; margin-bottom:8px; } .sh-benefits li { display:flex; gap:8px; align-items:center; font-size:14px; padding:6px 0; } .sh-benefits svg { width:18px; height:18px; color:var(--primary); flex-shrink:0; }
+.sh-intents { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; } @media (min-width: 900px) { .sh-intents { grid-template-columns:repeat(4,minmax(0,1fr)); } .sh-intents-sm { grid-template-columns:repeat(5,minmax(0,1fr)); } }
+.sh-intent { display:grid; border:1px solid var(--border); border-radius:var(--radius-xl); background:var(--card); overflow:hidden; min-width:0; }
+.sh-intent-main { display:grid; gap:8px; text-align:left; padding:16px; min-height:96px; align-content:start; } .sh-intent-main strong { font-size:16px; }
+.sh-intent-main span { display:flex; gap:6px; align-items:center; font-size:13px; color:var(--muted-foreground); } .sh-intent-main svg { width:14px; height:14px; }
+.sh-intent-sm .sh-intent-main { min-height:56px; padding:12px; }
+.sh-intent-main:hover, .sh-intent-main:focus-visible { background:color-mix(in oklab, var(--brand-yellow) 18%, var(--card)); }
+.sh-intent-chat { display:flex; gap:6px; align-items:center; justify-content:center; min-height:44px; border-top:1px solid var(--border); font-size:13px; font-weight:600; color:var(--primary); }
+.sh-intent-chat svg { width:16px; height:16px; }
+.sh-sub { font-size:20px; margin-top:12px; }
+.sh-dialog { max-height:90vh; overflow-y:auto; width:calc(100vw - 24px); max-width:560px; }
+.sh-tabs { display:flex; gap:8px; }
+.sh-hub { padding-top:32px; display:grid; gap:16px; } .sh-hub-list { display:grid; gap:10px; } .sh-hub-list a { display:grid; gap:4px; padding:16px; border:1px solid var(--border); border-radius:var(--radius-xl); } .sh-hub-list span { font-size:14px; color:var(--muted-foreground); }
