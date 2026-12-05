@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowRight, Check, ChevronDown, Copy, MessageCircle, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Copy, MessageCircle, ShieldCheck, icons, Wallet, Sofa, CalendarRange, HeartHandshake } from 'lucide-react';
+import { amenityGroups, amenityLists, amenitySourceLabel, cycleAmenity, kitchenPreferences, laundryPreferences, mealPreferences } from '@/features/explore/amenities';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -26,6 +27,7 @@ export function StayRequestPage({ utm, initialArea = '', initialPurpose = '' }: 
   const focusFirst = () => { const k = Object.keys(errors)[0]; const el = formRef.current?.querySelector<HTMLElement>(`[data-field="${k}"]`); el?.focus(); };
   const onSend = (e: React.MouseEvent) => { setAttempted(true); if (!valid) { e.preventDefault(); setTimeout(focusFirst, 0); return; } markFunnel('form_valid'); markFunnel('whatsapp_click'); };
   const copy = async () => { setAttempted(true); if (!valid) { focusFirst(); return; } try { await navigator.clipboard.writeText(decodeURIComponent(url.split('?text=')[1] ?? '')); setCopied('Request copied'); } catch { setCopied('Copy unavailable — use WhatsApp'); } };
+  const amenitySel = amenityLists(r.amenities); const amenityCount = amenitySel.must.length + amenitySel.nice.length;
   const toggle = (item: string) => set({ essentials: r.essentials.includes(item) ? r.essentials.filter(x => x !== item) : [...r.essentials, item] });
   const scrollToForm = () => { formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => formRef.current?.querySelector<HTMLElement>('[data-field="area"]')?.focus({ preventScroll: true }), 400); };
   return (
@@ -37,6 +39,7 @@ export function StayRequestPage({ utm, initialArea = '', initialPurpose = '' }: 
             <span className="hero-kicker">BENGALURU · 5–28 NIGHTS</span>
             <h1>A place to stay. <em>Whatever brings you to Bengaluru.</em></h1>
             <p>Furnished stays for 5–28 nights. Tell us what you need. We’ll help you find the right fit.</p>
+            <ul className="sr-trust" aria-label="What xplore offers"><li><Wallet />Low-deposit options</li><li><Sofa />Furnished stays</li><li><CalendarRange />5–28 nights</li><li><HeartHandshake />Personalised assistance</li></ul>
             <ul className="sr-points"><li><Check />No login, no payment</li><li><Check />Options curated by the Gharpayy team</li><li><Check />Availability and complete price confirmed with you</li></ul>
           </div>
           <form ref={formRef} className="sr-form" id="find-my-stay" noValidate onSubmit={e => e.preventDefault()} aria-labelledby="sr-form-title">
@@ -60,11 +63,19 @@ export function StayRequestPage({ utm, initialArea = '', initialPurpose = '' }: 
             <div data-field="budget" tabIndex={-1}><BudgetFields idPrefix="sr-budget" value={r.budget} nights={Number.isInteger(r.nights) ? r.nights : undefined} onChange={budget => set({ budget })} showTotal={false} showError={attempted} /></div>
             {attempted && errors['budget'] && !r.budget.band && err('budget')}
             <label className="checkbox-label"><input type="checkbox" checked={r.budgetFlexible} onChange={e => set({ budgetFlexible: e.target.checked })} />My budget is flexible</label>
+            <label className="checkbox-label"><input type="checkbox" checked={r.lowDeposit} onChange={e => set({ lowDeposit: e.target.checked })} />I’d prefer low-deposit options</label>
+            <p className="fine-print sr-amenity-summary" aria-live="polite">{amenityCount ? `${amenityCount} amenit${amenityCount === 1 ? 'y' : 'ies'} selected (${amenitySel.must.length} must have, ${amenitySel.nice.length} nice to have).` : 'Want specific amenities?'} <a href="#amenities">{amenityCount ? 'Edit' : 'Choose amenities'}</a></p>
             <details className="sr-more"><summary>More details (optional) <ChevronDown /></summary>
+              <label className="field-label">Maximum refundable deposit (₹, optional)<Input data-field="deposit" type="number" inputMode="numeric" min={0} value={r.maxDeposit} aria-invalid={Boolean(attempted && errors['deposit'])} aria-describedby={describedBy('deposit')} onChange={e => set({ maxDeposit: e.target.value })} /></label>{err('deposit')}
+              <div className="sr-row">
+                <label className="field-label">Meals<select value={r.meal} onChange={e => set({ meal: e.target.value })}><option value="">No preference</option>{mealPreferences.map(x => <option key={x}>{x}</option>)}</select></label>
+                <label className="field-label">Kitchen<select value={r.kitchen} onChange={e => set({ kitchen: e.target.value })}><option value="">No preference</option>{kitchenPreferences.map(x => <option key={x}>{x}</option>)}</select></label>
+              </div>
+              <label className="field-label">Laundry<select value={r.laundry} onChange={e => set({ laundry: e.target.value })}><option value="">No preference</option>{laundryPreferences.map(x => <option key={x}>{x}</option>)}</select></label>
               <label className="field-label">I am a<select value={r.segment} onChange={e => set({ segment: e.target.value })}><option value="">Prefer not to say</option>{segments.map(s => <option key={s}>{s}</option>)}</select></label>
               <label className="field-label">Rooms / beds needed (optional)<Input data-field="units" type="number" inputMode="numeric" min={1} value={r.units} onChange={e => set({ units: e.target.value })} /></label>{err('units')}
               <label className="field-label">Total budget for the stay (₹, optional)<Input type="number" inputMode="numeric" min={0} value={r.budget.total} onChange={e => set({ budget: { ...r.budget, total: e.target.value } })} /></label>
-              <fieldset><legend className="field-label">Nice to have</legend><div className="grid grid-cols-2 gap-2">{essentials.map(x => <label key={x} className="checkbox-label"><input type="checkbox" checked={r.essentials.includes(x)} onChange={() => toggle(x)} />{x}</label>)}</div></fieldset>
+              <fieldset><legend className="field-label">Other needs</legend><div className="grid grid-cols-2 gap-2">{essentials.map(x => <label key={x} className="checkbox-label"><input type="checkbox" checked={r.essentials.includes(x)} onChange={() => toggle(x)} />{x}</label>)}</div></fieldset>
               <label className="field-label">Expected arrival time<Input type="time" value={r.arrival} onChange={e => set({ arrival: e.target.value })} /></label>
               <label className="field-label">Workplace, college or landmark<Input maxLength={80} value={r.landmark} onChange={e => set({ landmark: e.target.value })} /></label>
               <label className="field-label">Notes<Textarea maxLength={300} value={r.notes} onChange={e => set({ notes: e.target.value })} placeholder="Anything that helps us shortlist" /></label>
@@ -76,6 +87,14 @@ export function StayRequestPage({ utm, initialArea = '', initialPurpose = '' }: 
           </form>
         </section>
         <section className="page-width sr-section" aria-labelledby="who"><span className="eyebrow">WHO IT’S FOR</span><h2 id="who">Whatever the reason, there’s a stay for it.</h2><ul className="sr-chips">{requestPurposes.filter(p => p.slug !== 'other').map(p => <li key={p.slug}><button type="button" onClick={() => { set({ purpose: p.slug }); scrollToForm(); }}>{p.label}</button></li>)}</ul></section>
+        <section className="page-width sr-section sr-deposit" aria-labelledby="deposit-h"><span className="eyebrow">LOW-DEPOSIT OPTIONS</span><h2 id="deposit-h">Move in with less. Live with more.</h2>
+          <div className="sr-deposit-grid"><p>Moving for a few weeks shouldn’t mean locking up a big deposit. Tell us you’d prefer a low deposit — and the most you’re comfortable with — and the team will look for options that fit.</p>
+          <ul><li><Check />Low-deposit options are available at selected properties, depending on the property and your dates.</li><li><Check />Any deposit amount is stated in your written quote before you decide — we don’t promise a fixed or zero deposit.</li><li><Check />Refund terms for any refundable deposit are confirmed with you separately, in writing.</li></ul>
+          <Button type="button" variant="outline" onClick={() => { set({ lowDeposit: true }); scrollToForm(); }}>Ask for low-deposit options <ArrowRight /></Button></div></section>
+        <section className="page-width sr-section" id="amenities" aria-labelledby="amenities-h"><span className="eyebrow">AMENITIES</span><h2 id="amenities-h">Everything you need for everyday life.</h2>
+          <p className="sr-lede">Tap what matters to you: once for <strong>Must have</strong>, again for <strong>Nice to have</strong>, again to clear. These are your preferences — what each property actually includes is confirmed with you before you book.</p>
+          <div className="sr-amenities">{amenityGroups.map(g => <div key={g.id} className="sr-amenity-group"><h3>{g.title}</h3><ul>{g.items.map(a => { const Icon = icons[a.icon as keyof typeof icons]; const pr = r.amenities[a.id]; return <li key={a.id}><button type="button" className="sr-amenity" data-priority={pr ?? 'none'} aria-pressed={Boolean(pr)} aria-label={`${a.label}${pr === 'must' ? ', must have' : pr === 'nice' ? ', nice to have' : ''}`} onClick={() => set({ amenities: cycleAmenity(r.amenities, a.id) })}>{Icon && <Icon aria-hidden />}<span className="sr-amenity-text"><strong>{a.label}</strong><span>{a.benefit}</span><small>{amenitySourceLabel(a.source)}</small></span>{pr && <em className="sr-priority">{pr === 'must' ? 'Must have' : 'Nice to have'}</em>}</button></li>; })}</ul></div>)}</div>
+          <div className="sr-amenity-cta"><p className="fine-print">No amenity is included everywhere. Selected amenities go into your WhatsApp request so the team can shortlist accordingly.</p><Button type="button" onClick={scrollToForm}>Find my stay <ArrowRight /></Button></div></section>
         <section className="page-width sr-section" aria-labelledby="types"><span className="eyebrow">TYPES OF STAY</span><h2 id="types">Tell us how you like to live.</h2><div className="sr-types"><div><h3>Stay type</h3><p>{stayCategories.slice(0, 3).join(' · ')}</p></div><div><h3>Accommodation</h3><p>{accommodationTypes.slice(0, 8).join(' · ')}</p></div><div><h3>Family-friendly</h3><p>Share it as a preference. Suitability is confirmed by the team; it is not a promise that one is available.</p></div></div></section>
         <section className="page-width sr-section" id="how" aria-labelledby="how-h"><span className="eyebrow">HOW IT WORKS</span><h2 id="how-h">Three simple steps.</h2><ol className="sr-steps"><li><strong>1</strong><h3>Tell us your needs</h3><p>Area, dates, guests, purpose and budget — a minute or two.</p></li><li><strong>2</strong><h3>Our team curates options</h3><p>People, not an algorithm, shortlist stays that could fit.</p></li><li><strong>3</strong><h3>Confirm availability and quote</h3><p>You get the complete price and terms before deciding anything.</p></li></ol></section>
         <section className="page-width sr-section sr-privacy" id="privacy"><ShieldCheck /><div><h2>Your details stay with you.</h2><p>This page doesn’t ask for your name, phone or login, and keeps nothing about you in its address. Your request only reaches Gharpayy if you send it from WhatsApp yourself. Budgets are preferences, not quotes; availability and prices are always confirmed by the team.</p></div></section>

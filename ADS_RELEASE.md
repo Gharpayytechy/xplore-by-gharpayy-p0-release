@@ -25,3 +25,16 @@ The published site (https://bengaluru-stay-scout.lovable.app) was not updated. N
 - Funnel markers are not analytics; real ad attribution needs a consented analytics setup.
 - WhatsApp delivery cannot be verified; the user must press send.
 - Admin remains local training only; production blockers in ADMIN_RELEASE.md unchanged.
+
+## Follow-up: amenities and low-deposit positioning (2026-12-05)
+- Route: https://id-preview--a089512d-1ddf-43cd-a0a2-5bea92218334.lovable.app/stay-request (editor preview only; published site untouched, nothing deployed).
+- Above-fold trust strip: Low-deposit options · Furnished stays · 5–28 nights · Personalised assistance.
+- “Move in with less. Live with more.” section: low deposit is available at selected properties only, depends on property and dates, any amount is stated in the written quote, refundable terms confirmed separately; no amount, no universal low/zero-deposit guarantee.
+- Amenities grid (shared `src/features/explore/amenities.ts`), 4 groups / 19 items with icons and benefit copy. Provenance: only “Meal options” and “Housekeeping” trace to official Gharpayy card phrases (“Meals Too”, “Always Clean”) and are labelled “Listed on some Gharpayy property cards — confirm per property”; every other item is “Available at selected properties — tell us what you need”. Preferences only; no verified property fact is changed.
+- Selection: tap cycles none → Must have → Nice to have → none (aria-pressed + spoken priority). Form adds “I’d prefer low-deposit options” and an amenity summary; optional details add max refundable deposit (whole ₹, ≤ ₹5,00,000), meals, kitchen, laundry.
+- WhatsApp lines (omitted when blank): Must-have amenities, Nice-to-have amenities, Deposit preference, Meals, Kitchen, Laundry.
+- Reuse: admin enquiry capture/parser stores these as preference text fields (`amenityMust`, `amenityNice`, `depositPreference`, `homePreferences`, defaults keep existing records valid). Listing detail, search and relocation forms were not changed in this pass — their verified property facts remain untouched; adding amenity preferences there is open.
+
+### Results
+- `npx vitest run --maxWorkers=2` → 10 files, **325 passed, 0 failed** (new `src/test/stay-request-amenities.test.ts`, 10 tests: groups, provenance, cycling, deposit validation/text, encoded payload, blank omission, admin parsing).
+- Playwright (Nix Chromium) at 360/390/1440: trust strip bottom at 455/429/431px (above fold); Wi-Fi → Must have, Lift → Nice to have; “Ask for low-deposit options” ticks the form box and scrolls; valid send opened one intercepted wa.me request (fulfilled 204, no message sent) containing the amenity, deposit and meal lines; horizontal overflow 0; page errors 0.

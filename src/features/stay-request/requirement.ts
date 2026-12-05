@@ -1,4 +1,5 @@
 import { addNights, dateError, iso, money, officialContactUrl, stayConfig } from '@/features/explore/inventory';
+import { amenityLists, depositError, depositText, type AmenitySelection } from '@/features/explore/amenities';
 import { budgetError, dailyBudgetText, estimatedTotal, type BudgetPreference } from '@/features/explore/budget';
 
 export const segments = ['Student', 'Working professional', 'Family', 'Other'] as const;
@@ -20,8 +21,9 @@ export interface Requirement {
   area: string; landmark: string; flexibleDates: boolean; from: string; nights: number; guests: number; purpose: string;
   segment: string; category: string; accommodation: string; budget: BudgetPreference; budgetFlexible: boolean;
   essentials: string[]; arrival: string; notes: string; units: string;
+  amenities: AmenitySelection; lowDeposit: boolean; maxDeposit: string; meal: string; kitchen: string; laundry: string;
 }
-export const blankRequirement = (): Requirement => ({ area: '', landmark: '', flexibleDates: false, from: '', nights: 14, guests: 1, purpose: '', segment: '', category: '', accommodation: '', budget: { band: '', basis: 'per-unit', custom: '', total: '' }, budgetFlexible: false, essentials: [], arrival: '', notes: '', units: '' });
+export const blankRequirement = (): Requirement => ({ area: '', landmark: '', flexibleDates: false, from: '', nights: 14, guests: 1, purpose: '', segment: '', category: '', accommodation: '', budget: { band: '', basis: 'per-unit', custom: '', total: '' }, budgetFlexible: false, essentials: [], arrival: '', notes: '', units: '', amenities: {}, lowDeposit: false, maxDeposit: '', meal: '', kitchen: '', laundry: '' });
 export function requirementErrors(r: Requirement, today = iso(new Date())) {
   const e: Record<string, string> = {};
   if (!r.area) e['area'] = 'Choose an area, a landmark or “Other / not sure”.';
@@ -32,6 +34,7 @@ export function requirementErrors(r: Requirement, today = iso(new Date())) {
   if (!r.budget.band) e['budget'] = 'Choose a daily budget or “Flexible / not sure”.'; else { const b = budgetError(r.budget); if (b) e['budget'] = b; }
   if (!r.category && !r.accommodation) e['stay'] = 'Choose a stay type, or “Open to any”.';
   if (r.units.trim() && !/^\d+$/.test(r.units.trim())) e['units'] = 'Enter the number of rooms/beds as a whole number.';
+  const dep = depositError({ low: r.lowDeposit, max: r.maxDeposit ?? '' }); if (dep) e['deposit'] = dep;
   return e;
 }
 export function buildRequirementUrl(r: Requirement, purposeLabel: string, utm: Partial<Record<string, string>> = {}) {
@@ -45,7 +48,9 @@ export function buildRequirementUrl(r: Requirement, purposeLabel: string, utm: P
   add('Daily budget', daily); if (r.units.trim() && units > 0) add('Rooms / beds', units);
   const est = r.budget.band !== 'flexible' ? estimatedTotal(r.budget, r.nights, units > 0 ? units : undefined) : null; if (est) add('Estimated total (preference)', est.label);
   if (r.budget.total.trim()) add('Total budget', `${money(Number(r.budget.total))} total INR`);
-  add('Purpose', purposeLabel); add('Essentials', r.essentials.join(', ')); add('Arrival time', r.arrival); add('Notes', r.notes.slice(0, 300));
+  add('Purpose', purposeLabel); add('Essentials', r.essentials.join(', '));
+  const am = amenityLists(r.amenities ?? {}); add('Must-have amenities', am.must.join(', ')); add('Nice-to-have amenities', am.nice.join(', '));
+  add('Deposit preference', depositText({ low: Boolean(r.lowDeposit), max: r.maxDeposit ?? '' })); add('Meals', r.meal); add('Kitchen', r.kitchen); add('Laundry', r.laundry); add('Arrival time', r.arrival); add('Notes', r.notes.slice(0, 300));
   add('Flexibility', [r.flexibleDates ? 'Dates flexible' : '', r.budgetFlexible ? 'Budget flexible' : ''].filter(Boolean).join(', '));
   add('Channel', 'xplore stay-request page'); for (const k of utmKeys) add(k, utm[k]);
   lines.push('Please confirm availability and the complete stay price.');

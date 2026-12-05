@@ -89,6 +89,11 @@ const enquirySchema = base.extend({
   accommodation: z.string().default(""),
   segment: z.string().default(""),
   stayCategory: z.string().default(""),
+  // Customer amenity/deposit preferences (text, never property facts or inclusions).
+  amenityMust: z.string().default(""),
+  amenityNice: z.string().default(""),
+  depositPreference: z.string().default(""),
+  homePreferences: z.string().default(""),
   purpose: z.string(),
   channel: z.string(),
   owner: z.string(),
@@ -477,6 +482,10 @@ export function parseEnquiry(text: string, w: Workspace): Partial<Enquiry> {
     accommodation: f["room preference"] ?? "",
     segment: f["segment"] ?? "",
     stayCategory: f["stay category"] ?? "",
+    amenityMust: f["must-have amenities"] ?? "",
+    amenityNice: f["nice-to-have amenities"] ?? "",
+    depositPreference: f["deposit preference"] ?? "",
+    homePreferences: [["Meals", f["meals"]], ["Kitchen", f["kitchen"]], ["Laundry", f["laundry"]]].filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join("; "),
     propertyLink: property?.catalogueId
       ? canonicalListingUrl(property.catalogueId)
       : cleanPropertyLink(f["property link"] ?? ""),
@@ -500,6 +509,10 @@ export function blankEnquiry(): Enquiry {
     accommodation: "",
     segment: "",
     stayCategory: "",
+    amenityMust: "",
+    amenityNice: "",
+    depositPreference: "",
+    homePreferences: "",
     purpose: "",
     channel: "WhatsApp manual",
     owner: "Operator A",

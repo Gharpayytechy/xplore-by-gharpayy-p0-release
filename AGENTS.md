@@ -53,4 +53,5 @@ use the editor.
 ## Acquisition landing
 - `/stay-request` renders outside ExploreShell and must never show property names, cards, photos, prices or availability; ad traffic is requirement-first.
 - Budget preferences live in `budget.ts` (bands lower-inclusive/upper-exclusive, open final band, basis per unit vs group); they are request text only, never quotes or filters, and legacy `budget` keeps its total-INR meaning.
+- Amenity/deposit options live in `amenities.ts` as customer preferences only; never render them as property inclusions or derive deposit amounts. Keeps verified facts separate from wishes.
 - Requirement messages use `buildRequirementUrl`; only whitelisted UTM keys are appended and form data never enters the page URL.
