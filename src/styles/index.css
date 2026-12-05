@@ -4811,3 +4811,54 @@ select {
     margin-top: 14px;
   }
 }
+
+/* Guild screenshot refinement: white modal, condensed title, letter-spaced labels, cream fields, navy pill continue */
+:root { --font-condensed: 'Bebas Neue', 'Bricolage Grotesque', sans-serif; --guide: oklch(0.965 0.012 270); --guide-border: oklch(0.88 0.03 270); --cream: oklch(0.985 0.006 85); --cream-border: oklch(0.91 0.01 85); }
+.xw-dialog { background:var(--card); border-radius:30px; max-width:min(960px, calc(100vw - 32px)) !important; box-shadow:0 30px 80px -20px color-mix(in oklab, var(--primary) 45%, transparent); position:fixed; }
+div:has(+ .xw-dialog) { backdrop-filter: blur(8px); background: color-mix(in oklab, var(--foreground) 38%, transparent); }
+.xw-progress { position:absolute; top:0; left:0; right:0; height:3px; background:transparent; }
+.xw-progress span { display:block; height:100%; background:linear-gradient(90deg, transparent, var(--primary) 40%, var(--primary)); transition:width .3s ease; }
+.xw-head { padding:44px 40px 8px; gap:10px; }
+.xw-kicker { font-size:13px; font-weight:600; letter-spacing:.28em; color:var(--foreground); }
+.xw-title { font-family:var(--font-condensed); font-weight:400; font-size:clamp(30px,4vw,38px); letter-spacing:.01em; line-height:1; text-transform:uppercase; color:var(--primary); }
+.xw-sub { font-size:16px; color:color-mix(in oklab, var(--foreground) 80%, transparent); }
+.xw-body { padding:18px 40px 28px; }
+.xw-guide { background:var(--guide); border:1px solid var(--guide-border); border-radius:22px; padding:18px 24px; font-size:16px; line-height:1.65; color:color-mix(in oklab, var(--foreground) 82%, transparent); margin-bottom:28px; }
+.xw-guide strong { color:var(--foreground); font-weight:700; }
+.xw-cards { gap:14px; }
+.xw-card { grid-template-columns:36px minmax(0,1fr) 20px; align-items:start; gap:18px; padding:26px 24px; min-height:120px; border-radius:24px; background:var(--cream); border:1px solid var(--cream-border); }
+.xw-card>svg:first-child { width:30px; height:30px; margin-top:2px; }
+.xw-card strong { font-size:19px; font-weight:700; line-height:1.3; }
+.xw-card small { font-size:15px; line-height:1.6; }
+.xw-card .xw-arrow { align-self:center; color:var(--foreground); }
+.xw-card:hover, .xw-card:focus-visible, .xw-card[aria-pressed="true"] { background:var(--guide); border-color:var(--guide-border); box-shadow:none; }
+.xw-fields { gap:22px; }
+.xw-fields .field-label, .xw-fields legend.field-label { font-size:13px; font-weight:600; letter-spacing:.24em; text-transform:uppercase; gap:12px; margin-bottom:0; }
+.xw-fields .field-label .fine-print { letter-spacing:0; text-transform:none; font-weight:400; }
+.xw-fields fieldset legend { margin-bottom:12px; }
+.xw-fields input:not([type=checkbox]), .xw-fields select { min-height:62px; border-radius:20px; background:var(--cream); border:1px solid var(--cream-border); padding-inline:18px; font-size:18px; letter-spacing:0; text-transform:none; font-weight:400; }
+.xw-fields input:not([type=checkbox]):focus-visible, .xw-fields select:focus-visible { background:var(--guide); border-color:var(--primary); outline:none; box-shadow:0 0 0 3px color-mix(in oklab, var(--primary) 14%, transparent); }
+.xw-row { gap:18px; }
+.xw-chip { background:var(--cream); border-color:var(--cream-border); }
+.xw-review { gap:20px; }
+.xw-summary { background:var(--cream); border:1px solid var(--cream-border); border-radius:26px; padding:24px; }
+.xw-summary-head h3 { font-family:var(--font-sans); font-size:13px; font-weight:600; letter-spacing:.28em; text-transform:uppercase; }
+.xw-summary dl { grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:16px 24px; margin-top:14px; font-size:16px; }
+.xw-summary dl div { grid-template-columns:minmax(0,1fr); gap:4px; }
+.xw-summary dt { color:color-mix(in oklab, var(--foreground) 75%, transparent); }
+.xw-summary dd { font-weight:700; }
+.xw-send { min-height:70px; border-radius:999px; font-size:18px; letter-spacing:.2em; text-transform:uppercase; }
+.xw-send svg { width:30px; height:30px; }
+.xw-foot { border-top:0; padding:18px 40px calc(26px + env(safe-area-inset-bottom)); background:var(--card); }
+.xw-foot > button:first-child { font-size:16px; font-weight:500; padding-inline:4px; }
+.xw-foot > button:last-child { min-height:56px; border-radius:16px; padding-inline:30px; font-size:18px; font-weight:800; letter-spacing:.2em; text-transform:uppercase; background:var(--primary); }
+@media (max-width: 639px) {
+  .xw-dialog { border-radius:24px 24px 0 0; max-width:100vw !important; }
+  .xw-head { padding:30px 20px 6px; } .xw-body { padding:14px 20px 20px; } .xw-foot { padding-inline:16px; }
+  .xw-guide { padding:14px 16px; font-size:15px; } .xw-card { padding:18px; min-height:0; } .xw-card strong { font-size:17px; }
+  .xw-foot > button:last-child { padding-inline:18px; font-size:15px; letter-spacing:.14em; }
+  .xw-send { font-size:14px; letter-spacing:.12em; min-height:60px; }
+}
+.xw-dialog > button.absolute { top:36px; right:40px; width:44px; height:44px; display:grid; place-items:center; border-radius:999px; border:1px solid var(--border); background:var(--card); opacity:1; }
+.xw-dialog > button.absolute svg { width:20px; height:20px; }
+@media (max-width: 639px) { .xw-dialog > button.absolute { top:22px; right:16px; } }
