@@ -1,39 +1,4 @@
-import image0 from "@/assets/catalogue-bellavent-coed-0.asset.json";
-import image1 from "@/assets/catalogue-bellavent-coed-1.asset.json";
-import image2 from "@/assets/catalogue-bellavent-coed-2.asset.json";
-import image3 from "@/assets/catalogue-bell-coed-0.asset.json";
-import image4 from "@/assets/catalogue-bell-coed-1.asset.json";
-import image5 from "@/assets/catalogue-bell-coed-2.asset.json";
-import image6 from "@/assets/catalogue-sjr-affo-coed-0.asset.json";
-import image7 from "@/assets/catalogue-sjr-affo-coed-1.asset.json";
-import image8 from "@/assets/catalogue-sjr-affo-coed-2.asset.json";
-import image9 from "@/assets/catalogue-zillion-coed-0.asset.json";
-import image10 from "@/assets/catalogue-zillion-coed-1.asset.json";
-import image11 from "@/assets/catalogue-zillion-coed-2.asset.json";
-import image12 from "@/assets/catalogue-treo-coed-0.asset.json";
-import image13 from "@/assets/catalogue-treo-coed-1.asset.json";
-import image14 from "@/assets/catalogue-treo-coed-2.asset.json";
-import image15 from "@/assets/catalogue-stanny-coed-0.asset.json";
-import image16 from "@/assets/catalogue-stanny-coed-1.asset.json";
-import image17 from "@/assets/catalogue-stanny-coed-2.asset.json";
-import image18 from "@/assets/catalogue-snow-luxe-0.asset.json";
-import image19 from "@/assets/catalogue-snow-luxe-1.asset.json";
-import image20 from "@/assets/catalogue-snow-luxe-2.asset.json";
-import image21 from "@/assets/catalogue-whit-coed-0.asset.json";
-import image22 from "@/assets/catalogue-whit-coed-1.asset.json";
-import image23 from "@/assets/catalogue-whit-coed-2.asset.json";
-import image24 from "@/assets/catalogue-korve-coed-0.asset.json";
-import image25 from "@/assets/catalogue-korve-coed-1.asset.json";
-import image26 from "@/assets/catalogue-korve-coed-2.asset.json";
-import image27 from "@/assets/catalogue-cool-coed-balcony-0.asset.json";
-import image28 from "@/assets/catalogue-cool-coed-balcony-1.asset.json";
-import image29 from "@/assets/catalogue-cool-coed-balcony-2.asset.json";
-import image30 from "@/assets/catalogue-jack-coed-0.asset.json";
-import image31 from "@/assets/catalogue-jack-coed-1.asset.json";
-import image32 from "@/assets/catalogue-jack-coed-2.asset.json";
-import image33 from "@/assets/catalogue-zexx-coed-0.asset.json";
-import image34 from "@/assets/catalogue-zexx-coed-1.asset.json";
-import image35 from "@/assets/catalogue-zexx-coed-2.asset.json";
+import { propertyPhotoUrl } from "./property-photos";
 
 // Names and photograph groupings transcribed from the official public location pages.
 export const propertyCatalogue = [
@@ -51,19 +16,19 @@ export const propertyCatalogue = [
     roomOptions: ["Private", "Shared"],
     images: [
       {
-        url: image0.url,
+        url: propertyPhotoUrl("bellavent-coed", 1),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/bellaventcoed/1.jpg",
         matchedHeading: "BELLAVENT COED GLEN\n                                    GREEN/BELLANDUR",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image1.url,
+        url: propertyPhotoUrl("bellavent-coed", 2),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/bellaventcoed/2.jpg",
         matchedHeading: "BELLAVENT COED GLEN\n                                    GREEN/BELLANDUR",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image2.url,
+        url: propertyPhotoUrl("bellavent-coed", 3),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/bellaventcoed/3.jpg",
         matchedHeading: "BELLAVENT COED GLEN\n                                    GREEN/BELLANDUR",
         verifiedAt: "2026-12-04",
@@ -84,19 +49,19 @@ export const propertyCatalogue = [
     roomOptions: ["Private", "Shared"],
     images: [
       {
-        url: image3.url,
+        url: propertyPhotoUrl("bell-coed", 1),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/bellgirlb/1.jpg",
         matchedHeading: "BELL COED BELLANDUR",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image4.url,
+        url: propertyPhotoUrl("bell-coed", 2),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/bellgirlb/2.jpg",
         matchedHeading: "BELL COED BELLANDUR",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image5.url,
+        url: propertyPhotoUrl("bell-coed", 3),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/bellgirlb/3.jpg",
         matchedHeading: "BELL COED BELLANDUR",
         verifiedAt: "2026-12-04",
@@ -117,19 +82,19 @@ export const propertyCatalogue = [
     roomOptions: ["Private", "Shared"],
     images: [
       {
-        url: image6.url,
+        url: propertyPhotoUrl("sjr-affo-coed", 1),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/sjraffocoedb/1.jpeg",
         matchedHeading: "SJR AFFO COED SARJAPUR/BELLANDUR",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image7.url,
+        url: propertyPhotoUrl("sjr-affo-coed", 2),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/sjraffocoedb/2.jpeg",
         matchedHeading: "SJR AFFO COED SARJAPUR/BELLANDUR",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image8.url,
+        url: propertyPhotoUrl("sjr-affo-coed", 3),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/sjraffocoedb/3.jpeg",
         matchedHeading: "SJR AFFO COED SARJAPUR/BELLANDUR",
         verifiedAt: "2026-12-04",
@@ -150,19 +115,19 @@ export const propertyCatalogue = [
     roomOptions: ["Private", "Shared"],
     images: [
       {
-        url: image9.url,
+        url: propertyPhotoUrl("zillion-coed", 1),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/zillioncoedb/1.jpg",
         matchedHeading: "ZILLION COED BELLANDUR",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image10.url,
+        url: propertyPhotoUrl("zillion-coed", 2),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/zillioncoedb/2.jpg",
         matchedHeading: "ZILLION COED BELLANDUR",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image11.url,
+        url: propertyPhotoUrl("zillion-coed", 3),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/zillioncoedb/3.jpg",
         matchedHeading: "ZILLION COED BELLANDUR",
         verifiedAt: "2026-12-04",
@@ -183,19 +148,19 @@ export const propertyCatalogue = [
     roomOptions: ["Private", "Shared"],
     images: [
       {
-        url: image12.url,
+        url: propertyPhotoUrl("treo-coed", 1),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/treocoedb/1.jpg",
         matchedHeading: "TREO COED BELLANDUR",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image13.url,
+        url: propertyPhotoUrl("treo-coed", 2),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/treocoedb/2.jpg",
         matchedHeading: "TREO COED BELLANDUR",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image14.url,
+        url: propertyPhotoUrl("treo-coed", 3),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/treocoedb/3.jpg",
         matchedHeading: "TREO COED BELLANDUR",
         verifiedAt: "2026-12-04",
@@ -216,19 +181,19 @@ export const propertyCatalogue = [
     roomOptions: ["Private", "Shared"],
     images: [
       {
-        url: image15.url,
+        url: propertyPhotoUrl("stanny-coed", 1),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/stannyb/1.jpg",
         matchedHeading: "STANNY COED BELLANDUR",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image16.url,
+        url: propertyPhotoUrl("stanny-coed", 2),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/stannyb/2.jpg",
         matchedHeading: "STANNY COED BELLANDUR",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image17.url,
+        url: propertyPhotoUrl("stanny-coed", 3),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/bellandur/stannyb/3.jpg",
         matchedHeading: "STANNY COED BELLANDUR",
         verifiedAt: "2026-12-04",
@@ -249,19 +214,19 @@ export const propertyCatalogue = [
     roomOptions: ["Private", "Shared"],
     images: [
       {
-        url: image18.url,
+        url: propertyPhotoUrl("snow-luxe", 1),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/whitefield/snowyluxew/1.jpg",
         matchedHeading: "SNOW LUXE WHITEFIELD",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image19.url,
+        url: propertyPhotoUrl("snow-luxe", 2),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/whitefield/snowyluxew/2.jpg",
         matchedHeading: "SNOW LUXE WHITEFIELD",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image20.url,
+        url: propertyPhotoUrl("snow-luxe", 3),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/whitefield/snowyluxew/3.jpg",
         matchedHeading: "SNOW LUXE WHITEFIELD",
         verifiedAt: "2026-12-04",
@@ -282,19 +247,19 @@ export const propertyCatalogue = [
     roomOptions: ["Private", "Shared"],
     images: [
       {
-        url: image21.url,
+        url: propertyPhotoUrl("whit-coed", 1),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/whitefield/whitcoedw/1.jpg",
         matchedHeading: "WHIT COED WHITEFIELD",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image22.url,
+        url: propertyPhotoUrl("whit-coed", 2),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/whitefield/whitcoedw/2.jpg",
         matchedHeading: "WHIT COED WHITEFIELD",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image23.url,
+        url: propertyPhotoUrl("whit-coed", 3),
         sourceUrl: "https://www.gharpayy.com/xAssets/cards/whitefield/whitcoedw/3.jpg",
         matchedHeading: "WHIT COED WHITEFIELD",
         verifiedAt: "2026-12-04",
@@ -315,19 +280,19 @@ export const propertyCatalogue = [
     roomOptions: ["Private", "Shared"],
     images: [
       {
-        url: image24.url,
+        url: propertyPhotoUrl("korve-coed", 1),
         sourceUrl: "https://gharpayy.com/xAssets/cards/koramangala/korvek/1.jpg",
         matchedHeading: "KORVE COED KORAMANGALA",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image25.url,
+        url: propertyPhotoUrl("korve-coed", 2),
         sourceUrl: "https://gharpayy.com/xAssets/cards/koramangala/korvek/2.jpg",
         matchedHeading: "KORVE COED KORAMANGALA",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image26.url,
+        url: propertyPhotoUrl("korve-coed", 3),
         sourceUrl: "https://gharpayy.com/xAssets/cards/koramangala/korvek/3.jpg",
         matchedHeading: "KORVE COED KORAMANGALA",
         verifiedAt: "2026-12-04",
@@ -348,19 +313,19 @@ export const propertyCatalogue = [
     roomOptions: ["Private", "Shared"],
     images: [
       {
-        url: image27.url,
+        url: propertyPhotoUrl("cool-coed-balcony", 1),
         sourceUrl: "https://gharpayy.com/xAssets/cards/koramangala/coolcoedbalcony/1.png",
         matchedHeading: "COOL COED BALCONY KORAMANGALA",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image28.url,
+        url: propertyPhotoUrl("cool-coed-balcony", 2),
         sourceUrl: "https://gharpayy.com/xAssets/cards/koramangala/coolcoedbalcony/2.png",
         matchedHeading: "COOL COED BALCONY KORAMANGALA",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image29.url,
+        url: propertyPhotoUrl("cool-coed-balcony", 3),
         sourceUrl: "https://gharpayy.com/xAssets/cards/koramangala/coolcoedbalcony/3.png",
         matchedHeading: "COOL COED BALCONY KORAMANGALA",
         verifiedAt: "2026-12-04",
@@ -381,19 +346,19 @@ export const propertyCatalogue = [
     roomOptions: ["Private", "Shared"],
     images: [
       {
-        url: image30.url,
+        url: propertyPhotoUrl("jack-coed", 1),
         sourceUrl: "https://gharpayy.com/xAssets/cards/koramangala/jackcoed/1.png",
         matchedHeading: "JACK COED KORAMANGALA",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image31.url,
+        url: propertyPhotoUrl("jack-coed", 2),
         sourceUrl: "https://gharpayy.com/xAssets/cards/koramangala/jackcoed/2.png",
         matchedHeading: "JACK COED KORAMANGALA",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image32.url,
+        url: propertyPhotoUrl("jack-coed", 3),
         sourceUrl: "https://gharpayy.com/xAssets/cards/koramangala/jackcoed/3.png",
         matchedHeading: "JACK COED KORAMANGALA",
         verifiedAt: "2026-12-04",
@@ -414,19 +379,19 @@ export const propertyCatalogue = [
     roomOptions: ["Private", "Shared"],
     images: [
       {
-        url: image33.url,
+        url: propertyPhotoUrl("zexx-coed", 1),
         sourceUrl: "https://gharpayy.com/xAssets/cards/koramangala/zexxk/1.jpeg",
         matchedHeading: "ZEXX COED KORAMANGALA",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image34.url,
+        url: propertyPhotoUrl("zexx-coed", 2),
         sourceUrl: "https://gharpayy.com/xAssets/cards/koramangala/zexxk/2.jpeg",
         matchedHeading: "ZEXX COED KORAMANGALA",
         verifiedAt: "2026-12-04",
       },
       {
-        url: image35.url,
+        url: propertyPhotoUrl("zexx-coed", 3),
         sourceUrl: "https://gharpayy.com/xAssets/cards/koramangala/zexxk/3.jpeg",
         matchedHeading: "ZEXX COED KORAMANGALA",
         verifiedAt: "2026-12-04",

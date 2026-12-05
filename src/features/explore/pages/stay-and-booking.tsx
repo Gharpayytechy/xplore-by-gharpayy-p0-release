@@ -53,7 +53,7 @@ function GalleryImage({
   className?: string;
 }) {
   const [failed, setFailed] = useState(false);
-  return failed ? (
+  return failed || !url ? (
     <span className="no-photo">
       <Building2 />
       Photo unavailable · Confirm with Gharpayy

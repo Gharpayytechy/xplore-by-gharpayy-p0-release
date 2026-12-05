@@ -242,12 +242,13 @@ export function PropertyPhoto({
 }) {
   const [failed, setFailed] = useState(false);
   const photo = stay.images[0];
-  return photo && !failed ? (
+  return photo?.url && !failed ? (
     <img
       className={className}
       src={photo.url}
       alt={`${stay.name} — photo published by Gharpayy`}
       loading={loading}
+      decoding="async"
       onError={() => setFailed(true)}
     />
   ) : (

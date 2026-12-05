@@ -11,7 +11,6 @@ import {
   dateError,
   nights,
   minimumNightsFor,
-  photos,
   localities,
   monthlyPgBands,
   money,
@@ -19,6 +18,8 @@ import {
 } from "../domain/inventory";
 import { PersonaStrip, WhyXplore } from "./journeys";
 import { personaSearch, personas } from "../data/personas";
+import { heroSlides } from "../data/hero-slides";
+import { HeroBackgroundSlideshow } from "../components/hero-background-slideshow";
 
 export function DiscoveryPage() {
   const navigate = useNavigate();
@@ -27,11 +28,8 @@ export function DiscoveryPage() {
   return (
     <>
       <section className="home-hero page-width">
-        <img
-          src={photos[0]}
-          alt="Bellavent Coed, Bellandur — official Gharpayy property photograph"
-        />
-        <span className="photo-label">BELLAVENT COED · BELLANDUR</span>
+        <HeroBackgroundSlideshow slides={heroSlides} />
+        <span className="photo-label">FURNISHED STAYS · BENGALURU</span>
         <div className="home-hero-copy">
           <span className="hero-kicker">A HOME FOR EVERYTHING LIFE BRINGS NEXT.</span>
           <h1>
