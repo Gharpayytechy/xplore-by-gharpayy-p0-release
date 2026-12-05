@@ -165,6 +165,9 @@ export function XploreRequestWizard({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="xw-dialog max-w-[900px] gap-0 p-0" aria-describedby="xw-sub">
+        <div className="xw-progress" aria-hidden="true">
+          <span style={{ width: `${((i + 1) / steps.length) * 100}%` }} />
+        </div>
         <div className="xw-head">
           <p className="xw-kicker">
             Step {i + 1} of {steps.length}
@@ -458,7 +461,6 @@ export function XploreRequestWizard({
           )}
           {step === "review" && (
             <div className="xw-review">
-              <p className="xw-kicker">Your stay requirement</p>
               {review.map(([h, target, rows]) => (
                 <section key={h} className="xw-summary">
                   <div className="xw-summary-head">
