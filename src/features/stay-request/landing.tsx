@@ -1,3 +1,4 @@
+import { RequestWizardButton } from "./request-wizard";
 import { useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -40,7 +41,7 @@ import {
   type Requirement,
 } from "./requirement";
 
-// This shared list is intentionally exported for route adapters and tests.
+// Shared by route adapters and tests; intentionally exported beside the page.
 // eslint-disable-next-line react-refresh/only-export-components
 export const requestPurposes: { slug: string; label: string }[] = [
   ...personas.map((p) => ({ slug: p.slug, label: p.name })),
@@ -171,6 +172,11 @@ export function StayRequestPage({
                 Personalised assistance
               </li>
             </ul>
+            <div className="sr-guided">
+              <RequestWizardButton variant="stay-request" utm={utm} buttonVariant="secondary">
+                Prefer a guided request?
+              </RequestWizardButton>
+            </div>
             <ul className="sr-points">
               <li>
                 <Check />

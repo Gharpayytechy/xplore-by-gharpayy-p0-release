@@ -1,3 +1,4 @@
+import { RequestWizardButton } from "@/features/stay-request/request-wizard";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, BriefcaseBusiness, CheckCircle2, ClipboardCheck } from "lucide-react";
@@ -347,6 +348,12 @@ export function RelocatePage() {
           </aside>
         </section>
       )}
+      <section className="page-width xw-inline">
+        <p>Prefer to just tell us what you need? A guided 14-night request takes a minute.</p>
+        <RequestWizardButton variant="relocate" scenarioId="new-job">
+          Plan my relocation stay
+        </RequestWizardButton>
+      </section>
       <section className="concierge-section page-width">
         <div>
           <span className="eyebrow">

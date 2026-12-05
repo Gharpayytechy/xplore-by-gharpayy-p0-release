@@ -1,3 +1,4 @@
+import { RequestWizardButton } from "@/features/stay-request/request-wizard";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Building2, Check, Home, MapPin, ShieldCheck, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -329,7 +330,27 @@ export function SearchPage({ search }: { search: SearchValues }) {
             title={error ? "Let’s fix those dates" : "No stays fit just yet"}
             text={error || "Try another locality, or fewer room preferences."}
           >
-            <Button onClick={() => apply(searchDefaults)}>Reset search</Button>
+            <div className="flex gap-2 flex-wrap justify-center">
+              <Button onClick={() => apply(searchDefaults)}>Reset search</Button>
+              <RequestWizardButton
+                variant="explore-no-fit"
+                buttonVariant="secondary"
+                initial={{ ...(localities.includes(search.q) ? { area: search.q } : {}) }}
+              >
+                Guided request
+              </RequestWizardButton>
+              <Button variant="outline" asChild>
+                <Link
+                  to="/stay-request"
+                  search={{
+                    ...(localities.includes(search.q) ? { area: search.q } : {}),
+                    ...(search.purpose ? { purpose: search.purpose } : {}),
+                  }}
+                >
+                  Tell us your requirements <ArrowRight />
+                </Link>
+              </Button>
+            </div>
           </EmptyState>
         )}
         <p className="demo-inline">

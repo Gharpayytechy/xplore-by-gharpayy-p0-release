@@ -1,3 +1,5 @@
+import { RequestWizardButton } from "@/features/stay-request/request-wizard";
+import { personaScenario } from "@/features/stay-request/wizard-scenarios";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, BriefcaseBusiness, Check, ChevronRight, Clock3, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -156,6 +158,15 @@ export function PersonaPage({ slug }: { slug: string }) {
             </span>
           </div>
         </aside>
+      </section>
+      <section className="page-width xw-inline">
+        <p>
+          Not sure which stay fits? Answer a few quick questions and send your requirement on
+          WhatsApp.
+        </p>
+        <RequestWizardButton variant="persona" scenarioId={personaScenario[persona.slug]}>
+          Plan my stay step by step
+        </RequestWizardButton>
       </section>
       <section className="journey-context page-width">
         <div>

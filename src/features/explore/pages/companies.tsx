@@ -1,3 +1,4 @@
+import { RequestWizardButton } from "@/features/stay-request/request-wizard";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Building2, CalendarDays, Users, ClipboardCheck } from "lucide-react";
@@ -38,6 +39,14 @@ export function CompaniesPage() {
             and dates. Room arrangements and sponsorship need approval before anyone commits.
           </p>
           <div className="hero-actions">
+            <RequestWizardButton
+              variant="corporate"
+              scenarioId="group"
+              buttonVariant="outline"
+              className="h-11"
+            >
+              Guided team request
+            </RequestWizardButton>
             <Button size="lg" asChild>
               <Link to="/relocate">
                 Plan the employee journey <ArrowRight />

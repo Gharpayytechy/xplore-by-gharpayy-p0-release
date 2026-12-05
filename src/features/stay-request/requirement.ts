@@ -87,6 +87,8 @@ export interface Requirement {
   units: string;
   amenities: AmenitySelection;
   lowDeposit: boolean;
+  name?: string;
+  scenario?: string;
   maxDeposit: string;
   meal: string;
   kitchen: string;
@@ -145,16 +147,28 @@ export function requirementErrors(r: Requirement, today = iso(new Date())) {
   if (dep) e["deposit"] = dep;
   return e;
 }
+/** Same checks, but blank optional answers are allowed (used by /stay-here variants). Filled values are still validated. */
+export function optionalRequirementErrors(r: Requirement, today = iso(new Date())) {
+  const e = requirementErrors({ ...r, flexibleDates: r.flexibleDates || !r.from }, today);
+  if (!r.area) delete e["area"];
+  if (!r.purpose) delete e["purpose"];
+  if (!r.category && !r.accommodation) delete e["stay"];
+  if (!r.budget.band) delete e["budget"];
+  return e;
+}
 export function buildRequirementUrl(
   r: Requirement,
   purposeLabel: string,
   utm: Partial<Record<string, string>> = {},
+  variant = "",
 ) {
   const lines = ["Hi Gharpayy! I’m interested in an xplore stay.", "", "XPLORE STAY REQUIREMENT"];
   const add = (label: string, value: unknown) => {
     const t = String(value ?? "").trim();
     if (t) lines.push(`${label}: ${t}`);
   };
+  add("Name", (r.name ?? "").slice(0, 60));
+  add("Scenario", r.scenario);
   add("Area", r.area);
   add("Landmark / workplace / college", r.landmark);
   if (!r.flexibleDates && r.from) {
@@ -193,7 +207,7 @@ export function buildRequirementUrl(
       .filter(Boolean)
       .join(", "),
   );
-  add("Channel", "xplore stay-request page");
+  add("Channel", variant ? `xplore stay-here · ${variant}` : "xplore stay-request page");
   for (const k of utmKeys) add(k, utm[k]);
   lines.push("Please confirm availability and the complete stay price.");
   return `${officialContactUrl}${encodeURIComponent(lines.join("\n"))}`;
