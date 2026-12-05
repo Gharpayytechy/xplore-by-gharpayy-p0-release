@@ -82,6 +82,13 @@ const enquirySchema = base.extend({
   to: z.string(),
   guests: z.number(),
   budget: z.number().nullable(),
+  // Structured daily budget preference (optional, defaults keep v2 records valid). Never a quote.
+  budgetBand: z.string().default(""),
+  budgetBasis: z.string().default(""),
+  dailyBudget: z.number().nullable().default(null),
+  accommodation: z.string().default(""),
+  segment: z.string().default(""),
+  stayCategory: z.string().default(""),
   purpose: z.string(),
   channel: z.string(),
   owner: z.string(),
@@ -413,6 +420,8 @@ export function enquiryError(w: Workspace, e: Enquiry) {
   if (!Number.isInteger(e.guests) || e.guests < 1) return "Enter a positive whole guest count.";
   if (e.budget !== null && (!Number.isFinite(e.budget) || e.budget < 0))
     return "Enter a valid total budget.";
+  if (e.budgetBand === "custom" && (e.dailyBudget === null || !Number.isInteger(e.dailyBudget) || e.dailyBudget < 100))
+    return "Enter a whole custom daily budget of ₹100 or more.";
   if (e.stage !== "New" && e.stage !== "Lost") {
     const err = durationError(e.from, e.to);
     if (err) return err;
@@ -433,6 +442,19 @@ export function duplicateEnquiry(w: Workspace, e: Enquiry) {
       x.to === e.to,
   );
 }
+/** Reads the "Daily budget" line of a structured request into band/basis/custom amount. */
+export function parseDailyBudget(text: string): Pick<Enquiry, "budgetBand" | "budgetBasis" | "dailyBudget"> {
+  const t = text.trim();
+  if (!t) return { budgetBand: "", budgetBasis: "", dailyBudget: null };
+  const basis = /whole group/i.test(t) ? "group" : /room|bed/i.test(t) ? "per-unit" : "";
+  if (/flexible \/ not sure/i.test(t)) return { budgetBand: "flexible", budgetBasis: "", dailyBudget: null };
+  const nums = [...t.matchAll(/₹?([\d,]+)/g)].map((m) => Number((m[1] ?? "").replace(/,/g, ""))).filter((n) => n > 0);
+  const known: Record<string, string> = { "under 600": "below-600", "600-800": "600-800", "800-1000": "800-1000", "1000-1200": "1000-1200", "1200+": "above-1200" };
+  const key = /under/i.test(t) ? `under ${nums[0]}` : /\+/.test(t) ? `${nums[0]}+` : nums.length >= 2 ? `${nums[0]}-${nums[1]}` : "";
+  if (known[key]) return { budgetBand: known[key], budgetBasis: basis, dailyBudget: null };
+  if (nums.length === 1) return { budgetBand: "custom", budgetBasis: basis, dailyBudget: nums[0] ?? null };
+  return { budgetBand: "", budgetBasis: "", dailyBudget: null };
+}
 export function parseEnquiry(text: string, w: Workspace): Partial<Enquiry> {
   const f: Record<string, string> = {};
   for (const line of text.split("\n")) {
@@ -451,6 +473,10 @@ export function parseEnquiry(text: string, w: Workspace): Partial<Enquiry> {
     guests: Math.max(1, Number(f["guests"]) || 1),
     budget: f["budget"] ? Number(f["budget"].replace(/[^\d.]/g, "")) || null : null,
     purpose: f["purpose"] ?? "",
+    ...parseDailyBudget(f["daily budget"] ?? ""),
+    accommodation: f["room preference"] ?? "",
+    segment: f["segment"] ?? "",
+    stayCategory: f["stay category"] ?? "",
     propertyLink: property?.catalogueId
       ? canonicalListingUrl(property.catalogueId)
       : cleanPropertyLink(f["property link"] ?? ""),
@@ -468,6 +494,12 @@ export function blankEnquiry(): Enquiry {
     to: "",
     guests: 1,
     budget: null,
+    budgetBand: "",
+    budgetBasis: "",
+    dailyBudget: null,
+    accommodation: "",
+    segment: "",
+    stayCategory: "",
     purpose: "",
     channel: "WhatsApp manual",
     owner: "Operator A",

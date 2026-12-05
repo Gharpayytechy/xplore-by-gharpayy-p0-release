@@ -16,6 +16,7 @@ import { Route as CompaniesRouteImport } from './routes/companies'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as RelocateRouteImport } from './routes/relocate'
+import { Route as StayRequestRouteImport } from './routes/stay-request'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminBookingsRouteImport } from './routes/admin.bookings'
 import { Route as AdminEnquiriesRouteImport } from './routes/admin.enquiries'
@@ -71,6 +72,11 @@ const LoginRoute = LoginRouteImport.update({
 const RelocateRoute = RelocateRouteImport.update({
   id: '/relocate',
   path: '/relocate',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StayRequestRoute = StayRequestRouteImport.update({
+  id: '/stay-request',
+  path: '/stay-request',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -187,6 +193,7 @@ export interface FileRoutesByFullPath {
   '/explore': typeof ExploreRouteWithChildren
   '/login': typeof LoginRoute
   '/relocate': typeof RelocateRoute
+  '/stay-request': typeof StayRequestRoute
   '/admin/bookings': typeof AdminBookingsRoute
   '/admin/enquiries': typeof AdminEnquiriesRoute
   '/admin/inventory': typeof AdminInventoryRoute
@@ -215,6 +222,7 @@ export interface FileRoutesByTo {
   '/companies': typeof CompaniesRoute
   '/login': typeof LoginRoute
   '/relocate': typeof RelocateRoute
+  '/stay-request': typeof StayRequestRoute
   '/admin/bookings': typeof AdminBookingsRoute
   '/admin/enquiries': typeof AdminEnquiriesRoute
   '/admin/inventory': typeof AdminInventoryRoute
@@ -246,6 +254,7 @@ export interface FileRoutesById {
   '/explore': typeof ExploreRouteWithChildren
   '/login': typeof LoginRoute
   '/relocate': typeof RelocateRoute
+  '/stay-request': typeof StayRequestRoute
   '/admin/bookings': typeof AdminBookingsRoute
   '/admin/enquiries': typeof AdminEnquiriesRoute
   '/admin/inventory': typeof AdminInventoryRoute
@@ -278,6 +287,7 @@ export interface FileRouteTypes {
     | '/explore'
     | '/login'
     | '/relocate'
+    | '/stay-request'
     | '/admin/bookings'
     | '/admin/enquiries'
     | '/admin/inventory'
@@ -306,6 +316,7 @@ export interface FileRouteTypes {
     | '/companies'
     | '/login'
     | '/relocate'
+    | '/stay-request'
     | '/admin/bookings'
     | '/admin/enquiries'
     | '/admin/inventory'
@@ -336,6 +347,7 @@ export interface FileRouteTypes {
     | '/explore'
     | '/login'
     | '/relocate'
+    | '/stay-request'
     | '/admin/bookings'
     | '/admin/enquiries'
     | '/admin/inventory'
@@ -367,6 +379,7 @@ export interface RootRouteChildren {
   ExploreRoute: typeof ExploreRouteWithChildren
   LoginRoute: typeof LoginRoute
   RelocateRoute: typeof RelocateRoute
+  StayRequestRoute: typeof StayRequestRoute
   JourneysSlugRoute: typeof JourneysSlugRoute
 }
 
@@ -419,6 +432,13 @@ declare module '@tanstack/react-router' {
       path: '/relocate'
       fullPath: '/relocate'
       preLoaderRoute: typeof RelocateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stay-request': {
+      id: '/stay-request'
+      path: '/stay-request'
+      fullPath: '/stay-request'
+      preLoaderRoute: typeof StayRequestRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -636,6 +656,7 @@ const rootRouteChildren: RootRouteChildren = {
   ExploreRoute: ExploreRouteWithChildren,
   LoginRoute: LoginRoute,
   RelocateRoute: RelocateRoute,
+  StayRequestRoute: StayRequestRoute,
   JourneysSlugRoute: JourneysSlugRoute,
 }
 export const routeTree = rootRouteImport

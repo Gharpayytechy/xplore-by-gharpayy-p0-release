@@ -125,7 +125,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const admin = useRouterState({select: s=>s.location.pathname === "/admin" || s.location.pathname.startsWith("/admin/")});
+  const admin = useRouterState({select: s=>s.location.pathname === "/admin" || s.location.pathname.startsWith("/admin/") || s.location.pathname === "/stay-request"});
 
   return (
     <QueryClientProvider client={queryClient}>

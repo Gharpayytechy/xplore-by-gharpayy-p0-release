@@ -1,5 +1,6 @@
 import { addDays, differenceInCalendarDays, format, isValid, parseISO, startOfDay } from 'date-fns';
 import { propertyCatalogue } from './catalogue';
+import { budgetError, dailyBudgetText, readBudget } from './budget';
 
 export const stayConfig = { minimumNights: 5, maximumNights: 28, presets: [5, 7, 14, 21, 28] } as const;
 // Relocation defaults to fourteen nights; the general five-night minimum still applies.
@@ -64,8 +65,10 @@ const localityRows: Stay[] = localityGuide.map((item) => ({
  images: [],
 }));
 export const inventory: Stay[] = [...propertyCatalogue, ...localityRows];
-export interface SearchValues { q: string; from: string; to: string; guests: number; type: string; amenities: string; gender: string; max: number; sort: string; collection: string; purpose: string; programme: string; room: string; budget: string; }
-export const searchDefaults: SearchValues = { q: '', from: '', to: '', guests: 1, type: 'All stays', amenities: '', gender: 'Any', max: 200000, sort: 'match', collection: '', purpose: '', programme: '', room: '', budget: '' };
+export interface SearchValues { q: string; from: string; to: string; guests: number; type: string; amenities: string; gender: string; max: number; sort: string; collection: string; purpose: string; programme: string; room: string; budget: string;
+ /** Structured daily budget preference; `budget` stays the legacy numeric total. */
+ band: string; basis: string; daily: string; accommodation: string; segment: string; }
+export const searchDefaults: SearchValues = { q: '', from: '', to: '', guests: 1, type: 'All stays', amenities: '', gender: 'Any', max: 200000, sort: 'match', collection: '', purpose: '', programme: '', room: '', budget: '', band: '', basis: '', daily: '', accommodation: '', segment: '' };
 export function minimumNightsFor(search: Pick<SearchValues, 'programme'>) {
  return stayConfig.minimumNights;
 }
@@ -74,7 +77,7 @@ export function addNights(from: string, count: number) { const start = parseISO(
 export function validateSearch(raw: Record<string, unknown>): SearchValues {
  const s = (k: string, d = '') => typeof raw[k] === 'string' ? raw[k] as string : d;
  const n = (k: string, d: number) => Number.isFinite(Number(raw[k])) ? Number(raw[k]) : d;
- return { q: s('q'), from: s('from'), to: s('to'), guests: Math.min(6, Math.max(1, Math.floor(n('guests', 1)))), type: s('type', 'All stays'), amenities: s('amenities'), gender: s('gender', 'Any'), max: n('max', 200000), sort: s('sort', 'match'), collection: s('collection'), purpose: s('purpose'), programme: s('programme'), room: s('room'), budget: s('budget') };
+ return { q: s('q'), from: s('from'), to: s('to'), guests: Math.min(6, Math.max(1, Math.floor(n('guests', 1)))), type: s('type', 'All stays'), amenities: s('amenities'), gender: s('gender', 'Any'), max: n('max', 200000), sort: s('sort', 'match'), collection: s('collection'), purpose: s('purpose'), programme: s('programme'), room: s('room'), budget: s('budget'), ...(({ band, basis, custom }) => ({ band, basis, daily: custom }))(readBudget(raw)), accommodation: s('accommodation').slice(0, 40), segment: s('segment').slice(0, 30) };
 }
 export const money = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 export const iso = (d: Date) => format(d, 'yyyy-MM-dd');
@@ -104,13 +107,13 @@ export function filterStays(search: SearchValues) {
   (search.type === 'All stays' || !propertyTypes.includes(search.type as typeof propertyTypes[number]) || stay.roomOptions.includes(search.type)));
  return search.sort === 'name' ? result.sort((a, b) => a.name.localeCompare(b.name)) : result;
 }
-export interface DemoTrip { room?: string; budget?: string; purpose?: string; id: string; stayId: string; from: string; to: string; guests: number; mode: 'Stay request' | 'Virtual tour' | 'In-person tour'; status: 'Request not sent'; extensionTo?: string; funding?: string; allowance?: number; }
+export interface DemoTrip { room?: string; budget?: string; band?: string; basis?: string; daily?: string; accommodation?: string; segment?: string; purpose?: string; id: string; stayId: string; from: string; to: string; guests: number; mode: 'Stay request' | 'Virtual tour' | 'In-person tour'; status: 'Request not sent'; extensionTo?: string; funding?: string; allowance?: number; }
 export function createDraft(stayId: string, search: SearchValues, mode: DemoTrip['mode'] = 'Stay request', funding?: string, allowance?: number): DemoTrip {
- return { id: `PLAN-${Date.now().toString(36).toUpperCase()}`, stayId, from: search.from, to: search.to, guests: search.guests, room: search.room, budget: search.budget, purpose: search.purpose, mode, status: 'Request not sent', ...(funding ? { funding } : {}), ...(allowance !== undefined ? { allowance } : {}) };
+ return { id: `PLAN-${Date.now().toString(36).toUpperCase()}`, stayId, from: search.from, to: search.to, guests: search.guests, room: search.room, budget: search.budget, purpose: search.purpose, mode, status: 'Request not sent', ...(search.band ? { band: search.band, basis: search.basis, daily: search.daily } : {}), ...(search.accommodation ? { accommodation: search.accommodation } : {}), ...(search.segment ? { segment: search.segment } : {}), ...(funding ? { funding } : {}), ...(allowance !== undefined ? { allowance } : {}) };
 }
 export interface WhatsAppFields {
  property?: string; area?: string; room?: string; from?: string; to?: string; nights?: number;
- guests?: number; budget?: string | number; journey?: string; request?: string; propertyLink?: string;
+ guests?: number; budget?: string | number; dailyBudget?: string; segment?: string; accommodation?: string; category?: string; journey?: string; request?: string; propertyLink?: string;
 }
 export function buildWhatsAppUrl(fields: WhatsAppFields = {}) {
  const lines = ['Hi Gharpayy! I’m interested in an xplore stay.', '', 'STAY REQUEST'];
@@ -122,6 +125,7 @@ export function buildWhatsAppUrl(fields: WhatsAppFields = {}) {
  if (fields.nights !== undefined && Number.isInteger(fields.nights) && fields.nights > 0) add('Duration', `${fields.nights} nights${fields.nights === 28 ? ' (1 month)' : ''}`);
  if (fields.guests !== undefined && Number.isInteger(fields.guests) && fields.guests > 0) add('Guests', fields.guests);
  if (fields.budget !== undefined && String(fields.budget).trim() && Number.isFinite(Number(fields.budget)) && Number(fields.budget) >= 0) add('Budget', `${money(Number(fields.budget))} total INR`);
+ add('Daily budget', fields.dailyBudget); add('Segment', fields.segment); add('Stay category', fields.category); add('Room preference', fields.accommodation);
  add('Purpose', [fields.journey, fields.request].filter(value => value?.trim()).join(' · '));
  add('Property link', fields.propertyLink ? cleanPropertyLink(fields.propertyLink) : '');
  lines.push('Please confirm availability and the complete stay price.');
@@ -132,6 +136,7 @@ export function requestError(stay: Stay, search: SearchValues, today = iso(new D
  if (!Number.isInteger(search.guests) || search.guests < 1 || search.guests > 6) return 'Choose 1–6 guests; room capacity needs confirmation.';
  if (search.room && !stay.roomOptions.includes(search.room)) return 'Select a published room type or confirm with Gharpayy.';
  if (search.budget.trim() && (!Number.isFinite(Number(search.budget)) || Number(search.budget) < 0)) return 'Enter a valid non-negative total budget in INR.';
+ const budget = budgetError({ band: search.band ?? '', basis: search.basis ?? '', custom: search.daily ?? '', total: '' }); if (budget) return budget;
  return '';
 }
 export function contactLink(stay: Stay | undefined, search?: SearchValues, mode = '', funding = '', allowance?: number) {
@@ -148,6 +153,9 @@ export function stayWhatsAppFields(stay: Stay | undefined, search?: SearchValues
   ...(search?.from ? { from: search.from } : {}), ...(search?.to ? { to: search.to } : {}),
   ...(count > 0 ? { nights: count } : {}), ...(search ? { guests: search.guests } : {}),
   ...(search?.budget ? { budget: search.budget } : {}),
+  ...(search && dailyBudgetText({ band: search.band ?? '', basis: search.basis ?? '', custom: search.daily ?? '', total: '' }) ? { dailyBudget: dailyBudgetText({ band: search.band ?? '', basis: search.basis ?? '', custom: search.daily ?? '', total: '' }) } : {}),
+  ...(search?.segment ? { segment: search.segment } : {}), ...(search?.accommodation ? { accommodation: search.accommodation } : {}),
+  ...(search?.gender && !['Any', 'All guests'].includes(search.gender) ? { category: search.gender } : {}),
   ...(search?.purpose ? { journey: search.purpose.replaceAll('-', ' ') } : {}),
   ...(request ? { request } : {}),
  };

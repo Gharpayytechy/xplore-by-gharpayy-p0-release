@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { inventory, nights, iso, addNights, requestError, createDraft, canonicalListingUrl, stayConfig, type SearchValues, searchDefaults } from './inventory';
+import { BudgetFields } from './budget-fields';
 import { StayCard, PriceBreakdown, Terms, EmptyState, GuestSelector, PropertyPhoto } from './shared';
 import { RequestAction } from './request-action';
 import { useDemo } from './demo-state';
@@ -41,6 +42,7 @@ export function StayPage({id,search}:{id:string;search:SearchValues}) {
   <GuestSelector value={selected.guests} onChange={guests=>change({...selection,guests})}/>
   <label className="field-label">Room type<select aria-label="Room type" value={selected.room} onChange={e=>change({...selection,room:e.target.value})}><option value="">Confirm with Gharpayy</option>{stay.roomOptions.map(room=><option key={room}>{room}</option>)}</select></label>
   <label className="field-label">Total budget (INR, optional)<Input aria-label="Total budget (INR, optional)" type="number" min="0" inputMode="numeric" value={selected.budget} onChange={e=>change({...selection,budget:e.target.value})}/></label>
+  <BudgetFields idPrefix="detail-budget" showTotal={false} nights={count||undefined} value={{band:selected.band,basis:selected.basis,custom:selected.daily,total:''}} onChange={b=>change({...selection,band:b.band,basis:b.band&&b.band!=='flexible'?b.basis||'per-unit':'',daily:b.custom})}/>
   <label className="field-label">Purpose (optional)<select aria-label="Purpose (optional)" value={selected.purpose} onChange={e=>change({...selection,purpose:e.target.value})}><option value="">No preference</option>{personas.map(p=><option key={p.slug} value={p.slug}>{p.name}</option>)}</select></label>
   <PriceBreakdown stay={stay} count={count}/>{(attempt||selected.from)&&error&&<p className="validation-error" role="alert">{Number.isInteger(duration)?error:'Choose a whole-number duration between 5 and 28 nights.'}</p>}
   <RequestAction stay={stay} search={selected} error={Number.isInteger(duration)?error:'Invalid duration'} onInvalid={invalid} className="w-full mt-4"/>

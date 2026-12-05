@@ -24,3 +24,8 @@ The previous eight-night/relocation-minimum notes are superseded by the final us
 - [x] Add finance overview, safe CSV, A4 documents and v1 migration
 - [x] Verify finance rules, connected controls, persistence, customer regressions and 360/390/1440 layouts
 - [x] Document ADMIN_RELEASE.md / FINANCE_RELEASE.md, commit; no publication
+
+# Ads acquisition landing
+- [x] /stay-request landing with qualification form and direct WhatsApp handoff
+- [x] Shared structured daily budget across customer flows and admin capture
+- [x] Tests, 360/390/1440 checks, ADS_RELEASE.md; no publish

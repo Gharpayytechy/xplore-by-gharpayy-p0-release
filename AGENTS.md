@@ -49,3 +49,8 @@ use the editor.
 - Preserve the version-1 operations envelope and migrate its missing finance sub-schema to version 2 on browser load; this retains legacy records and customer storage isolation.
 - Financial issue, credit, collection and void actions clear undo history; issued documents must not disappear through general-purpose undo.
 - Use generic training share intents only, never the configured customer routing phone; this avoids transmitting real contact details during local training.
+
+## Acquisition landing
+- `/stay-request` renders outside ExploreShell and must never show property names, cards, photos, prices or availability; ad traffic is requirement-first.
+- Budget preferences live in `budget.ts` (bands lower-inclusive/upper-exclusive, open final band, basis per unit vs group); they are request text only, never quotes or filters, and legacy `budget` keeps its total-INR meaning.
+- Requirement messages use `buildRequirementUrl`; only whitelisted UTM keys are appended and form data never enters the page URL.
