@@ -32,9 +32,37 @@ export default tseslint.config(
           ],
         },
       ],
-      "react-refresh/only-export-components": ["warn", { allowConstantExport: true }],
+      "react-refresh/only-export-components": [
+        "warn",
+        {
+          allowConstantExport: true,
+          allowExportNames: [
+            "adminLinks",
+            "adminStorageKey",
+            "badgeVariants",
+            "buttonVariants",
+            "defaultRelocationSearch",
+            "emptyProfile",
+            "initialReviewStatus",
+            "invoiceMessage",
+            "navigationMenuTriggerStyle",
+            "newLine",
+            "toggleVariants",
+            "useFormField",
+            "useAdmin",
+            "useDemo",
+            "useLocalProfile",
+            "useSidebar",
+          ],
+        },
+      ],
       "@typescript-eslint/no-unused-vars": "off",
     },
   },
   eslintPluginPrettier,
+  {
+    // These top-level feature files are intentionally compatibility barrels for moved modules.
+    files: ["src/features/admin/*.{ts,tsx}", "src/features/explore/*.{ts,tsx}"],
+    rules: { "react-refresh/only-export-components": "off" },
+  },
 );
