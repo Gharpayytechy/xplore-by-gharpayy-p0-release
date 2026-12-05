@@ -38,3 +38,8 @@ use the editor.
 - Build every enquiry with the shared WhatsApp URL builder; stay-detail requests validate dates before an explicit outbound click, while context-only enquiries omit unknown fields. This keeps handoffs consistent without inventing delivery.
 - Canonical listing links use the current project preview origin until a published primary domain exists; strip queries and fragments so shared links never carry profile/search data.
 - Treat official card facts as property-specific and page-level statements as locality guidance only; never infer room facilities or proximity from photographs.
+
+## Local-only Operations Console
+- Keep /admin in an isolated layout and versioned browser provider; customer catalogue and selections are never written by admin actions, so local training cannot change public stay facts.
+- Normalize training entities and enforce all mutations through pure validated operations in the admin model; availability is unknown without a date cell, and reservations require an approved date-specific quote and explicit action.
+- Treat admin roles as configuration only, not security; no real PII, backend writes, messaging integrations or publication until verified server-side staff auth and deployment access controls exist.

@@ -10,3 +10,10 @@
 - [x] Record RELEASE_QA.md and commit; do not publish
 
 The previous eight-night/relocation-minimum notes are superseded by the final user brief. No manual build/typecheck command was run because the project harness performs those checks automatically; standalone command verification remains unclaimed.
+
+# Local-only Admin / Operations Console
+- [x] Build isolated admin state and /admin shell without customer regression
+- [x] Complete properties → inventory → enquiries → quotes → bookings → check-in operations
+- [x] Add overview, relocation, owners, tasks, reports and settings
+- [x] Verify rules, persistence, CSV, all admin routes/controls and 360/390/1440 layouts; run customer regressions
+- [x] Document ADMIN_RELEASE.md and production security blockers; commit without publishing
