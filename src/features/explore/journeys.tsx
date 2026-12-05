@@ -1,3 +1,5 @@
+import { RequestWizardButton } from '@/features/stay-request/request-wizard';
+import { personaScenario } from '@/features/stay-request/wizard-scenarios';
 import { Link } from '@tanstack/react-router';
 import { ArrowRight, BriefcaseBusiness, Check, ChevronRight, Clock3, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -67,6 +69,7 @@ export function PersonaPage({ slug }: { slug: string }) {
           <div className="journey-detail"><MapPin /><span><strong>Search around</strong>{persona.q}</span></div>
         </aside>
       </section>
+      <section className="page-width xw-inline"><p>Not sure which stay fits? Answer a few quick questions and send your requirement on WhatsApp.</p><RequestWizardButton variant="persona" scenarioId={personaScenario[persona.slug]}>Plan my stay step by step</RequestWizardButton></section>
       <section className="journey-context page-width">
         <div><span className="eyebrow">WHAT MAKES THIS HARD</span><h2>A transition is more than a booking.</h2><p>{persona.pain}</p></div>
         <div><span className="eyebrow">WHAT A GOOD BASE MAKES POSSIBLE</span><ul>{persona.outcomes.map((outcome) => <li key={outcome}><Check />{outcome}</li>)}</ul></div>

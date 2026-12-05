@@ -1,3 +1,4 @@
+import { RequestWizardButton } from './request-wizard';
 import { useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, ChevronDown, Copy, MessageCircle, ShieldCheck, icons, Wallet, Sofa, CalendarRange, HeartHandshake } from 'lucide-react';
 import { amenityGroups, amenityLists, amenitySourceLabel, cycleAmenity, kitchenPreferences, laundryPreferences, mealPreferences } from '@/features/explore/amenities';
@@ -40,6 +41,7 @@ export function StayRequestPage({ utm, initialArea = '', initialPurpose = '' }: 
             <h1>A place to stay. <em>Whatever brings you to Bengaluru.</em></h1>
             <p>Furnished stays for 5–28 nights. Tell us what you need. We’ll help you find the right fit.</p>
             <ul className="sr-trust" aria-label="What xplore offers"><li><Wallet />Low-deposit options</li><li><Sofa />Furnished stays</li><li><CalendarRange />5–28 nights</li><li><HeartHandshake />Personalised assistance</li></ul>
+            <div className="sr-guided"><RequestWizardButton variant="stay-request" utm={utm} buttonVariant="secondary">Prefer a guided request?</RequestWizardButton></div>
             <ul className="sr-points"><li><Check />No login, no payment</li><li><Check />Options curated by the Gharpayy team</li><li><Check />Availability and complete price confirmed with you</li></ul>
           </div>
           <form ref={formRef} className="sr-form" id="find-my-stay" noValidate onSubmit={e => e.preventDefault()} aria-labelledby="sr-form-title">

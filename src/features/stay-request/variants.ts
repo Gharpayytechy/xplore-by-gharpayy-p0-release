@@ -7,7 +7,7 @@ export const stayHereVariants = [
   { id: 'lifestyle', path: '/stay-here/lifestyle', name: 'Lifestyle', title: 'Furnished living in Bengaluru', summary: 'Editorial benefits, amenities, low-deposit options and personas with a prominent form.' },
   { id: 'guild', path: '/stay-here/guild', name: 'Guild', title: 'Tap what you need — chat on WhatsApp', summary: 'Button-first intent menu that opens an editable WhatsApp message.' },
 ] as const;
-export type VariantId = typeof stayHereVariants[number]['id'];
+export type VariantId = typeof stayHereVariants[number]['id'] | 'stay-request' | 'explore-no-fit' | 'persona' | 'relocate' | 'corporate';
 
 export interface Intent { id: string; label: string; kind: 'purpose' | 'stay'; purpose?: string; preset?: Partial<Requirement> }
 export const purposeIntents: Intent[] = [

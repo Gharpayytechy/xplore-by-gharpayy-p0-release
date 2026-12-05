@@ -1,26 +1,26 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ArrowLeft, ArrowRight, Check, MessageCircle, PenLine, icons, Wallet, Sofa, CalendarRange, HeartHandshake } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, MessageCircle, icons, Wallet, Sofa, CalendarRange, HeartHandshake } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { addNights, iso, localityGuide, stayConfig } from '@/features/explore/inventory';
 import { BudgetFields } from '@/features/explore/budget-fields';
 import { amenityGroups, amenityLists, cycleAmenity } from '@/features/explore/amenities';
 import { accommodationTypes, blankRequirement, buildRequirementUrl, markFunnel, optionalRequirementErrors, stayCategories, type Requirement } from './requirement';
 import { requestPurposes } from './landing';
-import { allIntents, buildChatUrl, buildIntentTemplate, messageUrl, placeholderNote, purposeIntents, stayHereVariants, stayIntents, type Intent, type VariantId } from './variants';
+import { allIntents, buildChatUrl, purposeIntents, stayHereVariants, type VariantId } from './variants';
+import { RequestWizardButton, ScenarioCard, XploreRequestWizard } from './request-wizard';
+import { scenarios } from './wizard-scenarios';
 
 type Utm = Record<string, string>;
 const ext = { target: '_blank', rel: 'noopener noreferrer' } as const;
 
-export function SkipChat({ variant, utm, className = '' }: { variant: VariantId; utm: Utm; className?: string }) {
-  return <Button asChild variant="secondary" className={`sh-skip ${className}`}><a href={buildChatUrl(variant, utm)} {...ext} onClick={() => markFunnel('whatsapp_click')}><MessageCircle />Skip &amp; chat on WhatsApp</a></Button>;
+export function SkipChat({ variant, utm, className = '', label = 'Skip & chat on WhatsApp' }: { variant: VariantId; utm: Utm; className?: string; label?: string }) {
+  return <Button asChild variant="secondary" className={`sh-skip ${className}`}><a href={buildChatUrl(variant, utm)} {...ext} onClick={() => markFunnel('whatsapp_click')}><MessageCircle />{label}</a></Button>;
 }
-function Shell({ variant, utm, children }: { variant: VariantId; utm: Utm; children: React.ReactNode }) {
+function Shell({ variant, utm, children, skipLabel }: { variant: VariantId; utm: Utm; children: React.ReactNode; skipLabel?: string }) {
   return <div className="sr-page sh-page" data-variant={variant}>
-    <header className="sh-header"><div className="page-width sh-header-inner"><span className="wordmark" aria-label="xplore by Gharpayy">xplore<small>BY GHARPAYY</small></span><SkipChat variant={variant} utm={utm} /></div></header>
+    <header className="sh-header"><div className="page-width sh-header-inner"><span className="wordmark" aria-label="xplore by Gharpayy">xplore<small>BY GHARPAYY</small></span><SkipChat variant={variant} utm={utm} {...(skipLabel ? { label: skipLabel } : {})} /></div></header>
     <main>{children}</main>
     <footer className="page-width sr-footer"><span>xplore by Gharpayy · Bengaluru</span><span>Opens WhatsApp only when you tap. Nothing is sent until you press send there.</span></footer>
   </div>;
@@ -62,6 +62,7 @@ export function QuickPage({ utm }: { utm: Utm }) {
   return <Shell variant="quick" utm={utm}><section className="page-width sh-hero sh-quick">
     <div><span className="hero-kicker">BENGALURU · 5–28 NIGHTS</span><h1>Need a furnished stay? <em>Tell us in 30 seconds.</em></h1><Trust /></div>
     <CompactForm variant="quick" utm={utm} title="Quick request" sticky />
+    <div><RequestWizardButton variant="quick" utm={utm} buttonVariant="outline">Prefer a guided request? <ArrowRight /></RequestWizardButton></div>
     <p className="fine-print">{confirmNote}</p></section></Shell>;
 }
 
@@ -105,28 +106,20 @@ export function LifestylePage({ utm }: { utm: Utm }) {
     <section className="page-width sr-section"><span className="eyebrow">LOW-DEPOSIT OPTIONS</span><h2>Move in with less. Live with more.</h2><p className="sr-lede">Low-deposit options are available at selected properties, depending on property and dates. Any deposit is stated in your written quote; refundable terms are confirmed separately. No fixed or zero deposit is promised.</p></section>
     <section className="page-width sr-section"><span className="eyebrow">EVERYDAY COMFORT</span><h2>The things that make a stay feel like home.</h2><div className="sh-benefits">{amenityGroups.map(g => <div key={g.id}><h3>{g.title}</h3><ul>{g.items.map(a => { const I = icons[a.icon as keyof typeof icons]; return <li key={a.id}>{I && <I aria-hidden />}{a.label}</li>; })}</ul></div>)}</div><p className="fine-print">Available at selected properties — tell us what you need.</p></section>
     <section className="page-width sr-section"><span className="eyebrow">WHO IT’S FOR</span><h2>Whatever brings you here.</h2><ul className="sr-chips">{purposeIntents.map(i => <li key={i.id}><button type="button" aria-pressed={purpose === i.purpose} onClick={() => { setPurpose(i.purpose ?? ''); formRef.current?.scrollIntoView({ behavior: 'smooth' }); }}>{i.label}</button></li>)}</ul></section>
-    <section className="page-width sr-section"><h2>Prefer to just talk?</h2><SkipChat variant="lifestyle" utm={utm} /></section>
+    <section className="page-width sr-section"><h2>Prefer a guided request, or to just talk?</h2><div className="flex flex-wrap gap-2"><RequestWizardButton variant="lifestyle" utm={utm}>Plan my stay step by step <ArrowRight /></RequestWizardButton><SkipChat variant="lifestyle" utm={utm} /></div></section>
   </Shell>;
 }
 
 export function GuildPage({ utm }: { utm: Utm }) {
-  const [intent, setIntent] = useState<Intent | null>(null); const [text, setText] = useState(''); const [mode, setMode] = useState<'message' | 'form'>('message');
-  const open = (i: Intent) => { setIntent(i); setText(buildIntentTemplate(i, 'guild', utm)); setMode('message'); };
-  const card = (i: Intent, big: boolean) => <li key={i.id} className={big ? 'sh-intent' : 'sh-intent sh-intent-sm'}>
-    <button type="button" className="sh-intent-main" onClick={() => open(i)} aria-label={`${i.label}: write my message`}><strong>{i.label}</strong>{big && <span><PenLine aria-hidden />Write my message</span>}</button>
-    <a className="sh-intent-chat" href={buildChatUrl('guild', utm, i)} {...ext} aria-label={`${i.label}: chat now on WhatsApp`}><MessageCircle aria-hidden />Chat now</a></li>;
-  return <Shell variant="guild" utm={utm}>
-    <section className="page-width sh-hero sh-guild"><span className="hero-kicker">ONE TAP · A REAL PERSON ON WHATSAPP</span><h1>What brings you to Bengaluru?</h1><p>Tap a card to write your message, or chat straight away. Your stay team replies on WhatsApp.</p>
-      <ul className="sh-intents">{purposeIntents.map(i => card(i, true))}</ul>
-      <h2 className="sh-sub">Or start with the stay you want</h2><ul className="sh-intents sh-intents-sm">{stayIntents.map(i => card(i, false))}</ul>
+  const [open, setOpen] = useState<{ id?: string; n: number } | null>(null);
+  const openWith = (id?: string) => setOpen(o => ({ ...(id ? { id } : {}), n: (o?.n ?? 0) + 1 }));
+  return <Shell variant="guild" utm={utm} skipLabel="Skip & chat directly">
+    <section className="page-width sh-hero sh-guild"><span className="hero-kicker">TELL US · A REAL PERSON REPLIES ON WHATSAPP</span><h1>What brings you to Bengaluru?</h1><p>Pick what fits. Answer a few quick questions — all optional — then send your requirement on WhatsApp yourself.</p>
+      <div><Button type="button" size="lg" onClick={() => openWith()}>Start my request <ArrowRight /></Button></div>
+      <h2 className="sh-sub">Your reason for staying</h2><div className="xw-cards xw-cards-page">{scenarios.filter(x => x.group === 'purpose').map(x => <ScenarioCard key={x.id} scenario={x} variant="guild" utm={utm} onOpen={openWith} />)}</div>
+      <h2 className="sh-sub">Or start with what you need</h2><div className="xw-cards xw-cards-page">{scenarios.filter(x => x.group === 'availability').map(x => <ScenarioCard key={x.id} scenario={x} variant="guild" utm={utm} onOpen={openWith} />)}</div>
       <p className="fine-print">{confirmNote}</p></section>
-    <Dialog open={Boolean(intent)} onOpenChange={o => { if (!o) setIntent(null); }}>
-      <DialogContent className="sh-dialog">{intent && <><DialogHeader><DialogTitle>{intent.label}</DialogTitle><DialogDescription>Edit the message below, or fill in details instead. Nothing is sent until you press send in WhatsApp.</DialogDescription></DialogHeader>
-        <div className="sh-tabs" role="tablist"><Button type="button" role="tab" aria-selected={mode === 'message'} variant={mode === 'message' ? 'default' : 'outline'} size="sm" onClick={() => setMode('message')}>Edit message</Button><Button type="button" role="tab" aria-selected={mode === 'form'} variant={mode === 'form' ? 'default' : 'outline'} size="sm" onClick={() => setMode('form')}>Fill details here</Button></div>
-        {mode === 'message' ? <><label className="field-label">Your WhatsApp message<Textarea rows={12} value={text} onChange={e => setText(e.target.value)} /></label><p className="fine-print">{placeholderNote}</p>
-          <Button asChild size="lg"><a href={messageUrl(text)} {...ext} onClick={() => markFunnel('whatsapp_click')}><MessageCircle />Open in WhatsApp</a></Button></>
-          : <CompactForm variant="guild" utm={utm} purposeSlug={intent.purpose ?? ''} {...(intent.preset ? { preset: intent.preset } : {})} title="Your details" withDetails />}
-      </>}</DialogContent></Dialog>
+    {open && <XploreRequestWizard key={open.n} open onOpenChange={o => { if (!o) setOpen(null); }} variant="guild" utm={utm} {...(open.id ? { scenarioId: open.id } : {})} />}
   </Shell>;
 }
 

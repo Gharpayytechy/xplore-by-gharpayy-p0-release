@@ -21,7 +21,7 @@ export interface Requirement {
   area: string; landmark: string; flexibleDates: boolean; from: string; nights: number; guests: number; purpose: string;
   segment: string; category: string; accommodation: string; budget: BudgetPreference; budgetFlexible: boolean;
   essentials: string[]; arrival: string; notes: string; units: string;
-  amenities: AmenitySelection; lowDeposit: boolean; maxDeposit: string; meal: string; kitchen: string; laundry: string;
+  amenities: AmenitySelection; lowDeposit: boolean; name?: string; scenario?: string; maxDeposit: string; meal: string; kitchen: string; laundry: string;
 }
 export const blankRequirement = (): Requirement => ({ area: '', landmark: '', flexibleDates: false, from: '', nights: 14, guests: 1, purpose: '', segment: '', category: '', accommodation: '', budget: { band: '', basis: 'per-unit', custom: '', total: '' }, budgetFlexible: false, essentials: [], arrival: '', notes: '', units: '', amenities: {}, lowDeposit: false, maxDeposit: '', meal: '', kitchen: '', laundry: '' });
 export function requirementErrors(r: Requirement, today = iso(new Date())) {
@@ -46,6 +46,7 @@ export function optionalRequirementErrors(r: Requirement, today = iso(new Date()
 export function buildRequirementUrl(r: Requirement, purposeLabel: string, utm: Partial<Record<string, string>> = {}, variant = '') {
   const lines = ['Hi Gharpayy! I’m interested in an xplore stay.', '', 'XPLORE STAY REQUIREMENT'];
   const add = (label: string, value: unknown) => { const t = String(value ?? '').trim(); if (t) lines.push(`${label}: ${t}`); };
+  add('Name', (r.name ?? '').slice(0, 60)); add('Scenario', r.scenario);
   add('Area', r.area); add('Landmark / workplace / college', r.landmark);
   if (!r.flexibleDates && r.from) { add('Arrival', r.from); add('Checkout', addNights(r.from, r.nights)); }
   add('Duration', `${r.nights} nights${r.nights === 28 ? ' (1 month)' : ''}`);
