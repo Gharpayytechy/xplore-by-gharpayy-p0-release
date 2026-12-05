@@ -14,8 +14,8 @@ export function DiscoveryPage() {
   return (
     <>
       <section className="home-hero page-width">
-        <img src={photos[0]} alt="Illustrative warm furnished room interior" />
-        <span className="photo-label">ILLUSTRATIVE PHOTO · NOT A LISTING</span>
+        <img src={photos[0]} alt="Bellavent Coed, Bellandur — official Gharpayy property photograph" />
+        <span className="photo-label">BELLAVENT COED · BELLANDUR</span>
         <div className="home-hero-copy">
           <span className="hero-kicker">A HOME FOR EVERYTHING LIFE BRINGS NEXT.</span>
           <h1>New city. New chapter.<br /><em>Somewhere to call home.</em></h1>
@@ -38,7 +38,7 @@ export function DiscoveryPage() {
         <aside><span className="eyebrow">A GENTLER LANDING</span><p>Arrival essentials. First-workday planning. A permanent-home checklist. Optional next steps, only if you ask.</p><Link to="/relocate">See the relocation checklist <ArrowRight /></Link></aside>
       </section>
       <section className="page-width locality-section"><div className="section-heading"><div><span className="eyebrow">FIND YOUR NEIGHBOURHOOD</span><h2>A little closer to everyday life.</h2></div></div><div className="locality-grid">{localities.map(locality => <Link key={locality} to="/explore/search" search={{...searchDefaults,q:locality}}>{locality}<ArrowRight/></Link>)}</div></section>
-      <section className="page-width inventory-section"><div className="section-heading"><div><span className="eyebrow">PUBLISHED MONTHLY PG GUIDANCE</span><h2>A starting point, not your stay quote.</h2><p>Monthly PG categories published by Gharpayy. Your dates, room, deposit and inclusions need a separate quote.</p></div></div><div className="stay-grid">{monthlyPgBands.map(band => <div key={band.name}><h3>{band.name}</h3><p>{money(band.min)}–{money(band.max)} / month</p></div>)}</div><p className="fine-print mt-4"><a href="https://gharpayy.com/" target="_blank" rel="noopener noreferrer" className="text-primary underline">Gharpayy public pricing</a> · Retrieved 2026-12-04. Location pages advertise 1–12 month stays; 8- and 14-night requests are subject to confirmation.</p></section>
+      <section className="page-width inventory-section"><div className="section-heading"><div><span className="eyebrow">PUBLISHED MONTHLY PG GUIDANCE</span><h2>A starting point, not your stay quote.</h2><p>Monthly PG categories published by Gharpayy. Your dates, room, deposit and inclusions need a separate quote.</p></div></div><div className="stay-grid">{monthlyPgBands.map(band => <div key={band.name}><h3>{band.name}</h3><p>{money(band.min)}–{money(band.max)} / month</p></div>)}</div><p className="fine-print mt-4"><a href="https://gharpayy.com/" target="_blank" rel="noopener noreferrer" className="text-primary underline">Gharpayy public pricing</a> · Retrieved 2026-12-04. Location pages advertise 1–12 month stays; 5–28-night requests are subject to confirmation.</p></section>
       <WhyXplore />
       <section className="handoff-section page-width">
         <div><Building2 /><span className="eyebrow">FOR HR & PEOPLE OPS</span><h2>Give every new joiner a softer landing.</h2><p>Plan an arrival window and proposed allowance. Sponsorship and room arrangements remain subject to employer and Gharpayy approval.</p><Button variant="outline" asChild><Link to="/companies">Plan company stays <ArrowRight /></Link></Button></div>
@@ -52,7 +52,7 @@ export function DiscoveryPage() {
 export function SearchPage({ search }: { search: SearchValues }) {
   const navigate = useNavigate();
   const stays = filterStays(search);
-  const error = dateError(search.from, search.to, minimumNightsFor(search));
+  const error = search.from || search.to ? dateError(search.from, search.to, minimumNightsFor(search)) : '';
   const apply = (value: SearchValues) => void navigate({ to: '/explore/search', search: value });
   const activePurpose = personas.find((persona) => persona.slug === search.purpose)?.shortName;
   return (
@@ -60,7 +60,7 @@ export function SearchPage({ search }: { search: SearchValues }) {
       <div className="sticky-search search-page-bar"><div className="page-width"><SearchBar key={JSON.stringify(search)} initial={search} /></div></div>
       <section className="page-width search-results">
         <div className="section-heading"><div><span className="eyebrow">YOUR NEXT CHAPTER STARTS HERE</span><h1>{search.q || search.collection || activePurpose || 'Stays in Bengaluru'}</h1><p>{stays.length} catalogue options · availability on request{search.programme === 'first-14-days' ? ' · First 14 Days programme' : ''}</p></div><div className="flex gap-2 items-center"><label className="sr-only" htmlFor="sort">Sort stays</label><select id="sort" value={search.sort} onChange={(event) => apply({ ...search, sort: event.target.value })}><option value="match">Best match</option><option value="name">Name: A–Z</option></select><FilterDrawer value={search} onApply={apply} /></div></div>
-        <div className="active-filters">{[search.type !== 'All stays' ? search.type : '', search.amenities, search.gender !== 'Any' ? search.gender : '', search.collection, activePurpose ?? ''].filter(Boolean).map((filter) => <span key={filter}>{filter}</span>)}<Button variant="link" size="sm" onClick={() => apply({ ...searchDefaults, from: search.from, to: search.to })}>Clear filters</Button><Button variant="link" size="sm" onClick={async (event) => { try { await navigator.clipboard.writeText(window.location.href); event.currentTarget.textContent = 'Link copied'; } catch { event.currentTarget.textContent = 'Use your address bar to share'; } }}>Share search</Button></div>
+        <div className="active-filters">{[search.type !== 'All stays' ? search.type : '', search.amenities, search.gender !== 'Any' ? search.gender : '', search.collection, activePurpose ?? ''].filter(Boolean).map((filter) => <span key={filter}>{filter}</span>)}<Button variant="link" size="sm" onClick={() => apply({ ...searchDefaults, from: search.from, to: search.to })}>Clear filters</Button><Button variant="link" size="sm" onClick={async (event) => { const button=event.currentTarget; try { await navigator.clipboard.writeText(window.location.href); button.textContent = 'Link copied'; } catch { button.textContent = 'Use address bar'; } }}>Share search</Button></div>
         {error && <p className="validation-error" role="alert">{error}</p>}
         {stays.length ? <div className="stay-grid">{stays.map((stay) => <StayCard key={stay.id} stay={stay} search={search} />)}</div> : <EmptyState title={error ? 'Let’s fix those dates' : 'No stays fit just yet'} text={error || 'Try another locality, or fewer room preferences.'}><Button onClick={() => apply(searchDefaults)}>Reset search</Button></EmptyState>}
         <p className="demo-inline">Dates are proposed requests, not live availability. Guest count and amenities are requirements to confirm. Rates and availability confirmed for your dates.</p>

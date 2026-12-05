@@ -34,3 +34,7 @@ use the editor.
 - Keep Explore routes as thin typed adapters; the `/explore` parent renders Outlet and shared presentation lives in feature modules to avoid duplicate shells.
 - Persist only saved IDs, comparison IDs and non-sensitive unsent plans in a versioned browser provider; never mark contact handoffs as sent because external delivery cannot be verified.
 - Store official photograph assets as pointers with source URL, matched public heading and retrieval date; galleries must never borrow images from other properties.
+
+- Build every enquiry with the shared WhatsApp URL builder; stay-detail requests validate dates before an explicit outbound click, while context-only enquiries omit unknown fields. This keeps handoffs consistent without inventing delivery.
+- Canonical listing links use the current project preview origin until a published primary domain exists; strip queries and fragments so shared links never carry profile/search data.
+- Treat official card facts as property-specific and page-level statements as locality guidance only; never infer room facilities or proximity from photographs.

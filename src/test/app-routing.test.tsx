@@ -3,11 +3,13 @@ import { createRouter, rootRouteId } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
 import { routeTree } from "@/routeTree.gen";
+import { inventory } from '@/features/explore/inventory';
+import { personas } from '@/features/explore/personas';
 
 // Match routes without running loaders or rendering: loaders may need a server or
 // network the test run lacks, and jsdom never loads the stylesheets React waits on.
 describe("App routing", () => {
-  it.each(["/", "/explore", "/relocate", "/companies", "/journeys/internship"])(
+  it.each(["/", "/explore", "/relocate", "/companies", "/explore/search", "/explore/saved", "/explore/trips", "/explore/corporate", "/explore/for-owners", "/explore/booking", "/login", "/account", ...inventory.map(s=>`/explore/stay/${s.id}`), ...personas.map(p=>`/journeys/${p.slug}`)])(
     "matches %s instead of falling back to not found",
     (path) => {
       const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });

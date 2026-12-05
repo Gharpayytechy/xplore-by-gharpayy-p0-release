@@ -28,7 +28,7 @@ const journeyDefinitions: Persona[] = [
     job: 'Arrive with a workable home base, begin work on time and search for a permanent home without a rushed lease.',
     pain: 'A new job already brings enough decisions. A long lease, furniture and an unfamiliar commute should not all land on day one.',
     outcomes: ['A practical first base near an office landmark', 'A written quote and deposit to confirm', 'Time for a gentler start'],
-    duration: '14 nights to start; choose anywhere within 8–28 nights', suggestedNights: 14,
+    duration: '14 nights to start; choose anywhere within 5–28 nights', suggestedNights: 14,
     q: 'RMZ Ecoworld', type: 'All stays', amenities: ['WiFi', 'Workspace'], collection: '', inventoryIds: ['bellavent-coed', 'bell-coed'], priority: true,
   },
   {
@@ -38,7 +38,7 @@ const journeyDefinitions: Persona[] = [
     job: 'Find a furnished, practical base for the internship without buying furniture or committing beyond the placement.',
     pain: 'Short placement dates, setup costs and unfamiliar localities make the usual rental search difficult to plan.',
     outcomes: ['Meals or a kitchen, depending on the stay', 'Workspace and WiFi for workdays', 'A price for the full placement, not only a nightly rate'],
-    duration: '8–28 nights, matched to the placement', suggestedNights: 28,
+    duration: '5–28 nights, matched to the placement', suggestedNights: 28,
     q: 'Bellandur', type: 'All stays', amenities: ['WiFi', 'Workspace'], collection: 'Interns', inventoryIds: ['bellavent-coed', 'sjr-affo-coed'], priority: true,
   },
   {
@@ -46,7 +46,7 @@ const journeyDefinitions: Persona[] = [
     headline: 'Make room for the course, not the move.',
     intro: 'A study-ready base close to your campus for the weeks that matter.',
     job: 'Stay near campus with a workable study routine and no long rental setup.', pain: 'Course dates rarely fit standard leases, and daily logistics can eat into study time.',
-    outcomes: ['A campus-area search', 'Workspace and WiFi', 'A requested quote for your full duration'], duration: '8–28 nights', suggestedNights: 21,
+    outcomes: ['A campus-area search', 'Workspace and WiFi', 'A requested quote for your full duration'], duration: '5–28 nights', suggestedNights: 21,
     q: 'Christ University', type: 'All stays', amenities: ['WiFi', 'Workspace'], collection: '', inventoryIds: ['korve-coed', 'cool-coed-balcony'],
   },
   {
@@ -54,7 +54,7 @@ const journeyDefinitions: Persona[] = [
     headline: 'A working base for the assignment ahead.',
     intro: 'Space to work, cook and reset between project days, with room for colleagues when needed.',
     job: 'Set up a dependable temporary base for an assignment, alone or with a project team.', pain: 'Hotel rooms can separate work from everyday routines during a long assignment.',
-    outcomes: ['Workspace and kitchen options', 'Team-capacity filters', 'Clear extension rules'], duration: '8–28 nights', suggestedNights: 28,
+    outcomes: ['Workspace and kitchen options', 'Team-capacity filters', 'Clear extension rules'], duration: '5–28 nights', suggestedNights: 28,
     q: 'ITPL', type: 'Serviced apartment', amenities: ['WiFi', 'Workspace', 'Kitchen'], collection: 'Project teams', inventoryIds: ['snow-luxe', 'whit-coed'],
   },
   {
@@ -62,7 +62,7 @@ const journeyDefinitions: Persona[] = [
     headline: 'Change the view. Keep your rhythm.',
     intro: 'A neighbourhood base with a real work spot and the essentials for ordinary days.',
     job: 'Live in a different neighbourhood without giving up a dependable work routine.', pain: 'A beautiful room is not enough when calls, meals and laundry still need to work.',
-    outcomes: ['A dedicated workspace', 'Kitchen and laundry options', 'A quote for your proposed duration'], duration: '8–28 nights', suggestedNights: 28,
+    outcomes: ['A dedicated workspace', 'Kitchen and laundry options', 'A quote for your proposed duration'], duration: '5–28 nights', suggestedNights: 28,
     q: 'Koramangala', type: 'All stays', amenities: ['WiFi', 'Workspace', 'Laundry'], collection: '', inventoryIds: ['korve-coed', 'cool-coed-balcony'],
   },
   {
@@ -70,7 +70,7 @@ const journeyDefinitions: Persona[] = [
     headline: 'Stay close to the next conversation.',
     intro: 'A flexible Bengaluru base for meetings, prototypes and the work between them.',
     job: 'Base yourself near an office hub for a business visit without locking into a lease.', pain: 'Meeting locations shift, and a visit can become longer than planned.',
-    outcomes: ['Office-landmark search', 'Move-in-ready furnishings', 'Availability-dependent extensions'], duration: '8–28 nights', suggestedNights: 14,
+    outcomes: ['Office-landmark search', 'Move-in-ready furnishings', 'Availability-dependent extensions'], duration: '5–28 nights', suggestedNights: 14,
     q: 'Manyata Tech Park', type: 'All stays', amenities: ['WiFi', 'Workspace'], collection: '', inventoryIds: [],
   },
   {
@@ -78,7 +78,7 @@ const journeyDefinitions: Persona[] = [
     headline: 'Visit the neighbourhood before you sign the lease.',
     intro: 'Live locally while you compare homes, routes and daily routines.',
     job: 'Create breathing room to choose a permanent home with firsthand local knowledge.', pain: 'Remote viewings and rushed decisions hide the everyday reality of a locality.',
-    outcomes: ['A base in the target locality', 'Kitchen and laundry for normal routines', 'Flexible next steps without pressure'], duration: '8–28 nights', suggestedNights: 21,
+    outcomes: ['A base in the target locality', 'Kitchen and laundry for normal routines', 'Flexible next steps without pressure'], duration: '5–28 nights', suggestedNights: 21,
     q: 'Koramangala', type: 'All stays', amenities: ['Kitchen', 'Laundry'], collection: 'Relocation', inventoryIds: ['korve-coed', 'jack-coed'],
   },
   {
@@ -86,7 +86,7 @@ const journeyDefinitions: Persona[] = [
     headline: 'Life can stay upright while home is in progress.',
     intro: 'A furnished pause between addresses, with room for everyday essentials.',
     job: 'Keep a stable routine while a move, handover or renovation is completed.', pain: 'Dates can move, and living out of boxes makes delays harder.',
-    outcomes: ['Furnished move-in-ready spaces', 'Family-capacity options', 'Extensions subject to a new quote'], duration: '8–28 nights', suggestedNights: 28,
+    outcomes: ['Furnished move-in-ready spaces', 'Family-capacity options', 'Extensions subject to a new quote'], duration: '5–28 nights', suggestedNights: 28,
     q: 'Brookfield', type: 'All stays', amenities: ['Kitchen', 'Laundry'], collection: 'Monthly living', inventoryIds: [],
   },
   {
@@ -94,7 +94,7 @@ const journeyDefinitions: Persona[] = [
     headline: 'More togetherness. Less checking out.',
     intro: 'A shared home base with the space and kitchen routine a longer family visit needs.',
     job: 'Stay together comfortably for a family visit without living out of separate hotel rooms.', pain: 'Hotel layouts and meal schedules can make a longer visit feel fragmented.',
-    outcomes: ['Multi-guest homes', 'Kitchen and laundry', 'One full-stay quote'], duration: '8–28 nights', suggestedNights: 14,
+    outcomes: ['Multi-guest homes', 'Kitchen and laundry', 'One full-stay quote'], duration: '5–28 nights', suggestedNights: 14,
     q: 'YPR', type: 'Entire home', amenities: ['Kitchen', 'Laundry'], collection: '', inventoryIds: [],
   },
   {
@@ -102,7 +102,7 @@ const journeyDefinitions: Persona[] = [
     headline: 'A calmer base while you show up for someone.',
     intro: 'A practical furnished stay for family caregivers and visitors. xplore provides accommodation discovery only, not medical advice or services.',
     job: 'Find a practical temporary home base while supporting a family member or visiting someone in Bengaluru.', pain: 'Unfamiliar dates and daily responsibilities leave little energy for complex accommodation arrangements.',
-    outcomes: ['Clear house policies', 'Kitchen and laundry options', 'A transparent stay duration and total'], duration: '8–28 nights; choose dates around your own plans', suggestedNights: 14,
+    outcomes: ['Clear house policies', 'Kitchen and laundry options', 'A transparent stay duration and total'], duration: '5–28 nights; choose dates around your own plans', suggestedNights: 14,
     q: 'YPR', type: 'All stays', amenities: ['Kitchen', 'Laundry'], collection: '', inventoryIds: [],
   },
   {
@@ -110,7 +110,7 @@ const journeyDefinitions: Persona[] = [
     headline: 'Land softly. Rebuild your everyday.',
     intro: 'A local base while you reconnect with the city and organise your next permanent address.',
     job: 'Re-establish everyday routines after an international move before choosing a long-term home.', pain: 'A return brings admin, neighbourhood choices and household setup all at once.',
-    outcomes: ['A furnished first address', 'Time to revisit neighbourhoods', 'A clear transition checklist'], duration: '8–28 nights', suggestedNights: 21,
+    outcomes: ['A furnished first address', 'Time to revisit neighbourhoods', 'A clear transition checklist'], duration: '5–28 nights', suggestedNights: 21,
     q: 'Koramangala', type: 'All stays', amenities: ['WiFi', 'Kitchen', 'Laundry'], collection: 'Relocation', inventoryIds: ['korve-coed', 'jack-coed'],
   },
   {
@@ -118,7 +118,7 @@ const journeyDefinitions: Persona[] = [
     headline: 'Stay long enough to find your favourite corner.',
     intro: 'A home base for slower mornings, neighbourhood routines and unhurried exploring.',
     job: 'Experience Bengaluru at a slower pace with a practical home base rather than a short holiday room.', pain: 'Short-stay pricing and hotel routines can work against a longer, quieter break.',
-    outcomes: ['Neighbourhood-led discovery', 'Kitchen and laundry options', 'A full-stay quote and written rules to request'], duration: '8–28 nights', suggestedNights: 28,
+    outcomes: ['Neighbourhood-led discovery', 'Kitchen and laundry options', 'A full-stay quote and written rules to request'], duration: '5–28 nights', suggestedNights: 28,
     q: 'Koramangala', type: 'All stays', amenities: ['Kitchen', 'Laundry'], collection: '', inventoryIds: ['korve-coed', 'cool-coed-balcony'],
   },
 ];

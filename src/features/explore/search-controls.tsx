@@ -43,7 +43,7 @@ export function SearchBar({ initial = searchDefaults }: { initial?: SearchValues
   const navigate = useNavigate();
   const matches = destinations.filter((destination) => destination.name.toLowerCase().includes(search.q.toLowerCase())).slice(0, 7);
   const minimum = minimumNightsFor(search);
-  const error = dateError(search.from, search.to, minimum);
+  const error = search.from || search.to ? dateError(search.from, search.to, minimum) : '';
   const submit = () => { setAttempted(true); if (!error) void navigate({ to: '/explore/search', search }); };
   return (
     <div className="search-wrap">
