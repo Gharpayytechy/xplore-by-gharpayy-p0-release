@@ -37,22 +37,35 @@ Wrangler runs the built Worker and serves its static assets locally using `.outp
 
 ## Repository layout
 
-| Path | Responsibility |
-| --- | --- |
-| `src/routes` | Typed file-based route adapters, metadata and layout boundaries |
-| `src/features/explore` | Customer pages, sourced catalogue, discovery rules and browser state |
-| `src/features/stay-request` | Acquisition pages, preference forms, scenario wizard and request messages |
-| `src/features/admin` | Training workspace schema, operations, reporting, pages and provider |
-| `src/features/finance` | Training rates, quote validation, invoices, ledger, amounts and Finance UI |
-| `src/components/ui` | Reusable Radix and shadcn primitives |
-| `src/config`, `src/lib` | Public handoff configuration, date helpers and shared SSR support |
-| `src/styles` | Ordered Tailwind, theme, feature and invoice print stylesheets |
-| `src/assets`, `public` | Local imagery, provenance-related asset metadata and public files |
-| `src/test` | Unit and integration regression suites |
-| `docs` | Roadmap and historical release evidence |
+| Path                        | Responsibility                                                             |
+| --------------------------- | -------------------------------------------------------------------------- |
+| `src/routes`                | Typed file-based route adapters, metadata and layout boundaries            |
+| `src/features/explore`      | Customer pages, sourced catalogue, discovery rules and browser state       |
+| `src/features/stay-request` | Acquisition pages, preference forms, scenario wizard and request messages  |
+| `src/features/admin`        | Training workspace schema, operations, reporting, pages and provider       |
+| `src/features/finance`      | Training rates, quote validation, invoices, ledger, amounts and Finance UI |
+| `src/components/ui`         | Reusable Radix and shadcn primitives                                       |
+| `src/config`, `src/lib`     | Public handoff configuration, date helpers and shared SSR support          |
+| `src/styles`                | Ordered Tailwind, theme, feature and invoice print stylesheets             |
+| `src/assets`, `public`      | Local imagery, provenance-related asset metadata and public files          |
+| `src/test`                  | Unit and integration regression suites                                     |
+| `server/`                   | Separate Express and TypeScript API foundation                             |
+| `docs`                      | Roadmap and historical release evidence                                    |
 
-## Future business API
+## Backend development
 
-The intended business backend is a separate Node.js, Express and TypeScript service backed by MongoDB. Integrate it through narrow request and response contracts. Keep local training records separate from production data. Real inventory and finance require server-side authorization, atomic reservation and ledger changes, and durable audit history. See [repository guidance](AGENTS.md) and the [roadmap](docs/roadmap.md).
+The backend package requires Node.js 24 or newer and npm. From the repository root:
+
+```sh
+cd server
+npm ci
+npm run dev
+```
+
+The development server defaults to `http://127.0.0.1:4000`. `GET /api/v1/health` reports API liveness and includes a request ID. The optional `server/.env` can override `HOST` (bind IP), `PORT`, and `CORS_ALLOWED_ORIGINS`. The default allowed frontend origin is `http://localhost:8080`. Use comma-separated HTTP(S) origins without paths or trailing slashes. An empty list disables cross-origin access. See [the environment example](server/.env.example).
+
+From `server/`, use `npm run type-check` and `npm test` to verify the API. Use `npm run build` followed by `npm start` to run the compiled server. JSON request bodies are limited to 100 KiB.
+
+MongoDB Atlas integration is a later phase. The API foundation has no database dependency. Keep local training records separate from production data and follow [database governance](docs/database/DATABASE_RULES.md).
 
 The frontend is connected to [Lovable](https://lovable.dev/projects/a089512d-1ddf-43cd-a0a2-5bea92218334). Use the connected editor for Lovable-managed resources and preserve published Git history.
