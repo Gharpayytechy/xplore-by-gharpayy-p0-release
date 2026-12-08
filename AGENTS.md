@@ -57,3 +57,10 @@ use the editor.
 - `/stay-here/*` variants reuse `requirement.ts`/`variants.ts` (variant label in the Channel line, `optionalRequirementErrors` for blank-tolerant forms) and render outside ExploreShell; templates keep unknowns as [placeholders]. Avoids duplicated request logic.
 - Guided requests use `XploreRequestWizard` + `wizard-scenarios.ts` registry; scenario cards never link out, the final review CTA (and explicit skip) is the only WhatsApp exit; never add it to listing-specific request panels.
 - Requirement messages use `buildRequirementUrl`; only whitelisted UTM keys are appended and form data never enters the page URL.
+
+## Database architecture and governance
+
+- MongoDB Atlas is the only database. Before implementing a persistent feature, inspect the [canonical manifest](docs/database/schema-manifest.json), [database rules](docs/database/DATABASE_RULES.md), and existing models and relationships when available. The Phase 1 baseline does not authorize implementation or provisioning.
+- Use only explicitly authorized collections. Reuse existing fields and collections where their meaning matches. Maintain one canonical Mongoose model per collection. Never create duplicates or bypass the canonical model registry.
+- Stop affected work and request explicit approval before creating a collection or model, adding, renaming or removing a persistent field, or changing a relationship, index, validator or migration. Do not create collections for individual actions, pages, statuses or reports without a justified and approved persistence need.
+- Disable uncontrolled automatic collection and index creation. Enforce approved shapes with strict Mongoose and MongoDB validators, collection-specific permissions and schema contract tests. Never execute unauthorized migrations or destructive database operations.
