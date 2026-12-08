@@ -1,5 +1,5 @@
 import cors from "cors";
-import express from "express";
+import express, { type Router } from "express";
 import helmet from "helmet";
 import { HttpError } from "./http/responses.ts";
 import { handleError, notFound } from "./middleware/error-handler.ts";
@@ -10,6 +10,7 @@ export function createApp(
   allowedOrigins: ReadonlySet<string>,
   writeLog: (entry: string) => void = console.info,
   isDatabaseReady: () => boolean | Promise<boolean> = () => false,
+  auth?: Router,
 ) {
   const app = express();
 
@@ -31,8 +32,9 @@ export function createApp(
           callback(new HttpError("ORIGIN_NOT_ALLOWED"));
         }
       },
-      methods: ["GET", "HEAD", "OPTIONS"],
-      allowedHeaders: ["Content-Type"],
+      methods: ["GET", "HEAD", "OPTIONS", "POST", "PATCH"],
+      credentials: true,
+      allowedHeaders: ["Content-Type", "X-Xplore-CSRF"],
       exposedHeaders: ["X-Request-Id"],
       preflightContinue: true,
     }),
@@ -47,6 +49,7 @@ export function createApp(
   });
   app.use(express.json({ limit: 100 * 1024, inflate: false }));
   app.use("/api/v1", createHealthRouter(isDatabaseReady));
+  if (auth) app.use("/api/v1", auth);
   app.use(notFound);
   app.use(handleError);
 

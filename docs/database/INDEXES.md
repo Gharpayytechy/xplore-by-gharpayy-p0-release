@@ -1,11 +1,12 @@
 # Indexes and integrity
 
-MongoDB provides a unique `_id` index on each collection. The proposed additional indexes below mirror the [manifest](schema-manifest.json). No index is authorized for creation by this document. Preserve compound key order. Validate query plans and partial filters against the selected Atlas version before requesting provisioning approval.
+MongoDB provides a unique `_id` index on each collection. The additional indexes below mirror the [manifest](schema-manifest.json). Only indexes for `users`, `sessions` and `audit_events` are authorized for local Phase 4. Preserve compound key order. Validate query plans and partial filters against the selected Atlas version before requesting provisioning approval.
 
 | Collection | Index | Keys | Unique | Partial filter | TTL seconds | Supported query or constraint |
 | --- | --- | --- | --- | --- | --- | --- |
 | `users` | `email_unique` | `{"email": 1}` | Yes | — | — | Normalized login lookup. |
 | `users` | `role_status` | `{"role": 1, "status": 1, "_id": 1}` | No | — | — | Staff roster and status filter. |
+| `users` | `one_super_admin` | `{"role": 1}` | Yes | `{"role": "Super Admin"}` | — | Enforce single Super Admin bootstrap. |
 | `sessions` | `token_unique` | `{"tokenDigest": 1}` | Yes | — | — | Session lookup. |
 | `sessions` | `user_revocation` | `{"userId": 1, "revokedAt": 1}` | No | — | — | Account-wide session revocation. |
 | `sessions` | `expires_ttl` | `{"expiresAt": 1}` | No | — | 0 | Asynchronous cleanup; authorization checks deadlines itself. |
@@ -51,6 +52,5 @@ MongoDB provides a unique `_id` index on each collection. The proposed additiona
 | `settings` | `key_unique` | `{"key": 1}` | Yes | — | — | One operations settings record. |
 | `audit_events` | `entity_history` | `{"entityType": 1, "entityId": 1, "createdAt": -1}` | No | — | — | Entity audit history. |
 | `audit_events` | `actor_history` | `{"actorUserId": 1, "createdAt": -1}` | No | — | — | Actor audit history. |
-| `audit_events` | `command_replay_unique` | `{"actorUserId": 1, "action": 1, "commandKeyDigest": 1}` | Yes | `{"actorUserId": {"$exists": true}, "commandKeyDigest": {"$exists": true}}` | — | Guard exact successful staff command replay. |
 
-Apply session deadlines in authorization because TTL cleanup is asynchronous. Limit active ownership to one grant per user/property pair. Use a transaction to touch the relevant booking, unit/day or invoice guard and append related records. Conditional updates and unique keys protect capacity, competing confirmations, issued numbers and eligible ledger entries. A missing day stays unknown. Successful command replay is scoped to actor, action and idempotency key, and a different payload conflicts. Keep transactions short and preserve issued document snapshots.
+Apply session deadlines in authorization because TTL cleanup is asynchronous. Limit active ownership to one grant per user/property pair. Use a transaction to touch the relevant booking, unit/day or invoice guard and append related records. Conditional updates and unique keys protect capacity, competing confirmations, issued numbers and eligible ledger entries. A missing day stays unknown. Keep transactions short and preserve issued document snapshots.

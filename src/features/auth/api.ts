@@ -1,0 +1,56 @@
+import { createContext, type FormEvent } from "react";
+
+export function fields(event: FormEvent<HTMLFormElement>) {
+  return Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+}
+
+export type Portal = "external" | "company";
+export type ManagedRole = "Property Owner" | "Operator" | "Manager" | "Reviewer";
+export const managedRoles: ManagedRole[] = ["Property Owner", "Operator", "Manager", "Reviewer"];
+
+export interface User {
+  id: string;
+  displayName: string;
+  mobile: string;
+  email: string;
+  emailVerified: boolean;
+  role: "Customer" | "Super Admin" | ManagedRole;
+  status: "Active" | "Inactive" | "Pending";
+}
+
+export const PermissionsContext = createContext<readonly string[]>([]);
+
+export interface Session {
+  user: User;
+  mustChangePassword: boolean;
+  permissions: string[];
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function api<T>(path: string, method = "GET", data?: object): Promise<T> {
+  const origin =
+    import.meta.env["VITE_XPLORE_API_ORIGIN"] ??
+    (["localhost", "127.0.0.1"].includes(window.location.hostname)
+      ? `${window.location.protocol}//${window.location.hostname}:4000`
+      : "");
+  const response = await fetch(`${origin}/api/v1${path}`, {
+    method,
+    credentials: "include",
+    headers:
+      method === "GET"
+        ? {}
+        : { "X-Xplore-CSRF": "1", ...(data && { "Content-Type": "application/json" }) },
+    ...(data && { body: JSON.stringify(data) }),
+  });
+  if (response.status === 204) return undefined as T;
+  const result = await response.json();
+  if (!response.ok) throw new ApiError(response.status, result.error?.message ?? "Request failed.");
+  return result.data as T;
+}

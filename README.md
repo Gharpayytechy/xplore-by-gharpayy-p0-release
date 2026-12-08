@@ -2,7 +2,7 @@
 
 Xplore helps people discover furnished extended stays in Bengaluru. Customers can browse a sourced catalogue, compare and save properties, keep local plans, and prepare a stay enquiry. Date-level availability and exact quotes require confirmation. The stay-request landing and four Stay Here campaigns provide requirement-first enquiry flows through WhatsApp.
 
-The operations and finance console is a local training workspace for enquiries, inventory, quotations, reservations and invoices. Use synthetic records. The customer profile, saved plans and training workspace use separate versioned browser storage. The app has no production API, database, online authentication or payment processing.
+The operations and finance console is a local training workspace for enquiries, inventory, quotations, reservations and invoices. Use synthetic records. The customer profile, saved plans and training workspace use separate versioned browser storage. Local authentication uses a separate Express API and MongoDB. The public deployment does not offer online authentication or payment processing.
 
 ## Development
 
@@ -93,6 +93,30 @@ chmod 600 server/.env
 
 The example targets `xplore_dev` on the local replica set. Keep the listener on loopback and use only development data. Git ignores the environment file and local database files. `GET /api/v1/health/ready` returns HTTP 200 after a successful database probe and HTTP 503 when the database is unconfigured or unavailable. `GET /api/v1/health` continues to report API liveness. Restart the API after configuration changes or an initial connection failure.
 
-The server validates the [canonical schema manifest](docs/database/schema-manifest.json) before listening. Keep that file at its repository path when packaging the server. The current baseline authorizes neither schema registration nor provisioning. Follow [database governance](docs/database/DATABASE_RULES.md).
+The server validates the [canonical schema manifest](docs/database/schema-manifest.json) before listening. Keep that file at its repository path when packaging the server. Phase 4 authorizes schema registration and provisioning only for `users`, `sessions`, and `audit_events` on local Xplore databases. Follow [database governance](docs/database/DATABASE_RULES.md).
+
+### Local authentication setup
+
+Keep the frontend and API on the same loopback hostname. The default frontend is `http://localhost:8080` and the API is `http://localhost:4000`. Run from the repository root:
+
+```sh
+npm --prefix server run auth:provision
+npm --prefix server run dev
+```
+
+In a separate Bash or Zsh shell, replace the example email, name, and mobile with your local administrator details. Enter a password of at least 12 characters at the hidden prompt.
+
+```sh
+read -r -s admin_password
+printf '%s\n' "$admin_password" | npm --prefix server run auth:bootstrap -- \
+  'admin@example.test' 'Local Administrator' '+919000000000'
+unset admin_password
+```
+
+The bootstrap creates the single Super Admin. To recover it, repeat the hidden password input and use `auth:recover -- 'admin@example.test'` with the same stdin pattern. Recovery invalidates the account's existing sessions. Share a generated temporary password through a secure channel when creating or resetting a managed account. The application displays it once.
+
+Run `npm run dev` and open `/admin/login` for company sign-in or `/login` and `/register` for external accounts. Local registration leaves email unverified. Production authentication stays disabled pending a verification workflow. The operations and finance console still uses browser-local training data.
+
+Run `XPLORE_AUTH_INTEGRATION=1 npm --prefix server test` to exercise the full lifecycle on the local replica set. It uses a separate synthetic test database.
 
 The frontend is connected to [Lovable](https://lovable.dev/projects/a089512d-1ddf-43cd-a0a2-5bea92218334). Use the connected editor for Lovable-managed resources and preserve published Git history.

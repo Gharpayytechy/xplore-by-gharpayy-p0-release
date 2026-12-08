@@ -1,12 +1,3 @@
-import { LocalProfilePage } from "@/features/explore/pages/local-profile";
-import { exploreHead } from "@/lib/page-meta";
+import { AuthForm } from "@/features/auth/account";
 import { createFileRoute } from "@tanstack/react-router";
-
-export const Route = createFileRoute("/login")({
-  head: () =>
-    exploreHead(
-      "Your local profile",
-      "Save your name, phone, preferred area and monthly budget on this device only.",
-    ),
-  component: () => <LocalProfilePage mode="login" />,
-});
+export const Route = createFileRoute("/login")({ component: () => <AuthForm portal="external" /> });

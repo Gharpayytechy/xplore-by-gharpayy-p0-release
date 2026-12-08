@@ -38,6 +38,5 @@ The [manifest](schema-manifest.json) is canonical. Each row shows the referencin
 | `cohorts` | `quoteId` | `quotes` | many-to-one | optional | Required on approval; match property when selected. |
 | `audit_events` | `actorUserId` | `users` | many-to-one | conditional | Optional for approved system/public actor; retain history. |
 | `audit_events` | `entityId` | `polymorphic` | many-to-one | conditional | Require paired allowlisted entityType for targeted events; retain even after approved retention actions on targets. |
-| `audit_events` | `result.entityId` | `polymorphic` | many-to-one | conditional | Acknowledgment points to the recorded audit target; no private response payload. |
 
 Audit targets are restricted to an approved entity-type allowlist and paired with the matching ID. Published catalogue facts stay on properties. Quotes and invoices embed the bounded historical values required to reconstruct the offer or issued document. A reference into a snapshot is evidence of lineage.

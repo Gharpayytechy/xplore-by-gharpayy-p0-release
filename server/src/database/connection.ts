@@ -90,5 +90,5 @@ export function createDatabase(
     return closing;
   }
 
-  return { connect, isReady, close };
+  return { connect, isReady, close, getConnection: () => connection };
 }

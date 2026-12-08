@@ -1,10 +1,10 @@
 # Collection baseline
 
-The [manifest](schema-manifest.json) fixes the 17 names and reserves one proposed Mongoose model name per collection. Every schema is proposed and pending approval. This baseline grants no provisioning authority.
+The [manifest](schema-manifest.json) fixes the 17 names and reserves one canonical Mongoose model name per collection. `users`, `sessions`, `properties`, `property_ownerships`, `units`, and `audit_events` are approved for local Phase 5 provisioning. The other 11 schemas remain proposed.
 
 | Collection | Model | Responsibility | Lifecycle | Pending decisions |
 | --- | --- | --- | --- | --- |
-| `users` | `User` | Shared identity, staff assignments and account administration. | Deactivate without deleting historical references. Role, credential and activation changes are audited. | identity, registration, permissions, credentials |
+| `users` | `User` | Shared identity, staff assignments and account administration. | Deactivate without deleting historical references. Role, credential and activation changes are audited. | production verification and business permissions |
 | `sessions` | `Session` | Revocable sessions for both login portals. | Reject expired or revoked sessions immediately; TTL asynchronously removes expired rows. | credentials, portals |
 | `properties` | `Property` | Single sourced catalogue and staff property record. | Publish explicitly after review. Archive only when active dependencies permit; retain historical references. | publication, limits |
 | `property_ownerships` | `PropertyOwnership` | Property-scoped onboarding and explicit owner authorization. | Archive onboarding or revoke access without erasing grant history. Regrant proposal uses a new record. | ownership, permissions, retention |
@@ -20,4 +20,4 @@ The [manifest](schema-manifest.json) fixes the 17 names and reserves one propose
 | `cohorts` | `Cohort` | Shared relocation cohorts and offer-linked approval. | Preserve group and approval history. Archive with audit. | permissions, retention |
 | `counters` | `Counter` | Atomic numbering by approved series. | Increment within issuing transaction. Preserve issued numbers after void; no reset through settings. | finance |
 | `settings` | `Settings` | Bounded editable operational and approved finance configuration. | One audited singleton. Authorization policy and staff roster remain outside settings. | permissions, finance, limits |
-| `audit_events` | `AuditEvent` | Append-only attribution and successful command replay. | Never edit through application workflow. Retention and export policy require approval. | retention, permissions, limits |
+| `audit_events` | `AuditEvent` | Append-only authentication and account-management history. | Never edit through application workflow. Retention and export policy require approval. | retention, permissions, limits |

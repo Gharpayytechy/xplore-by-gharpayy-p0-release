@@ -1,6 +1,10 @@
 import type { Response } from "express";
 
 const errors = {
+  AUTH_REQUIRED: [401, "Authentication failed or session expired."],
+  FORBIDDEN: [403, "This action is not allowed."],
+  CONFLICT: [409, "The request conflicts with an existing account or change."],
+  RATE_LIMITED: [429, "Too many attempts. Try again later."],
   NOT_FOUND: [404, "Route not found."],
   ORIGIN_NOT_ALLOWED: [403, "Origin is not allowed."],
   INVALID_BODY: [400, "Invalid request body."],

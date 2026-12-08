@@ -11,6 +11,8 @@ import { routeTree } from "@/routeTree.gen";
 describe("App routing", () => {
   it.each([
     "/admin",
+    "/admin/login",
+    "/admin/users",
     "/admin/properties",
     "/admin/inventory",
     "/admin/enquiries",
@@ -33,6 +35,7 @@ describe("App routing", () => {
     "/explore/for-owners",
     "/explore/booking",
     "/login",
+    "/register",
     "/account",
     ...inventory.map((s) => `/explore/stay/${s.id}`),
     ...personas.map((p) => `/journeys/${p.slug}`),

@@ -9,6 +9,34 @@ const photos = propertyCatalogue.flatMap((property) =>
 );
 
 describe("property photo resolution", () => {
+  it("preserves the 12 distinct public import IDs and their catalogue provenance", () => {
+    expect(propertyCatalogue.map(({ id }) => id).sort()).toEqual([
+      "bell-coed",
+      "bellavent-coed",
+      "cool-coed-balcony",
+      "jack-coed",
+      "korve-coed",
+      "sjr-affo-coed",
+      "snow-luxe",
+      "stanny-coed",
+      "treo-coed",
+      "whit-coed",
+      "zexx-coed",
+      "zillion-coed",
+    ]);
+    for (const property of propertyCatalogue) {
+      expect(property.kind).toBe("property");
+      expect(new URL(property.sourceUrl).origin).toMatch(/^https:\/\/(www\.)?gharpayy\.com$/);
+      expect(property.retrievedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(property.images).toHaveLength(3);
+      for (const image of property.images) {
+        expect(new URL(image.sourceUrl).origin).toMatch(/^https:\/\/(www\.)?gharpayy\.com$/);
+        expect(image.matchedHeading.trim()).not.toBe("");
+        expect(image.verifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      }
+    }
+  });
+
   it("resolves every catalogue photo to a bundled local asset", () => {
     expect(photos).toHaveLength(36);
     for (const { property, image } of photos) {

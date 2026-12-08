@@ -31,9 +31,9 @@ export function OwnersPage() {
   return (
     <>
       <PageHeading
-        eyebrow="ONBOARDING"
+        eyebrow="LOCAL TRAINING"
         title="Owners"
-        description="Synthetic property contacts and agreement checklists. No real contact details."
+        description="Browser-local training for synthetic owner contacts and onboarding checks. Readiness never grants access to a property."
         action={
           <CreateButton
             label="Add training owner"

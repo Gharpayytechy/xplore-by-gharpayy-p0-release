@@ -1,6 +1,6 @@
 # Data dictionary
 
-This field reference mirrors [the canonical manifest](schema-manifest.json). All shapes are proposed. A dash means there is no default. Omit missing optional values. Dots identify embedded paths and `[]` identifies array items. Presence on item fields applies to an existing item. Date-only strings use the business calendar and instants use BSON dates. Approval-dependent limits and behavior are tracked in [the architecture decisions](DATABASE_ARCHITECTURE.md#pending-approval).
+This field reference mirrors [the canonical manifest](schema-manifest.json). The `users`, `sessions` and `audit_events` shapes are approved for local Phase 4. Other shapes remain proposed. A dash means there is no default. Omit missing optional values. Dots identify embedded paths and `[]` identifies array items. Presence on item fields applies to an existing item. Date-only strings use the business calendar and instants use BSON dates. Approval-dependent limits and behavior are tracked in [the architecture decisions](DATABASE_ARCHITECTURE.md#pending-approval).
 
 ## `users`
 
@@ -19,6 +19,8 @@ This field reference mirrors [the canonical manifest](schema-manifest.json). All
 | `temporaryPasswordExpiresAt` | `date` | `Date` | Conditional | — | Required for Temporary. | Temporary credential expiry. | Phase 1 requirements and database requirements audit (conversation) |
 | `passwordChangedAt` | `date` | `Date` | Optional | — | Set when permanent password changes. | Credential change instant. | Phase 1 requirements and database requirements audit (conversation) |
 | `createdByUserId` | `objectId` | `Schema.Types.ObjectId` | Conditional | — | Authorized provisioning actor where applicable. Immutable. | Account provisioning attribution. | Phase 1 requirements and database requirements audit (conversation) |
+| `mobile` | `string` | `String` | Required | — | International E.164 number, with Indian ten-digit input normalized to +91 at intake. | Account contact number. | Phase 4 requirements |
+| `emailVerified` | `bool` | `Boolean` | Required | `false` | False until a verified workflow records proof. Never editable through account management. | Email verification state. | Phase 4 requirements |
 
 ## `sessions`
 
@@ -381,16 +383,6 @@ This field reference mirrors [the canonical manifest](schema-manifest.json). All
 | `entityId` | `objectId` | `Schema.Types.ObjectId` | Conditional | — | Paired with entityType where a target exists. Immutable. | Affected record. | [src/features/admin/domain/model.ts](../../src/features/admin/domain/model.ts) |
 | `outcome` | `string` | `String` | Required | — | Allowed values listed in enum. Values: `Succeeded`, `Denied`, `Failed`. Immutable. | Recorded outcome. | Phase 1 requirements and database requirements audit (conversation) |
 | `change.fields` | `array` | `[String]` | Optional | — | Bounded allowed keys, no raw private values. Immutable. | Safe change summary. | Phase 1 requirements and database requirements audit (conversation) |
-| `change.fromState` | `string` | `String` | Optional | — | Approved safe state or reason codes. Immutable. | Transition summary. | Phase 1 requirements and database requirements audit (conversation) |
-| `change.toState` | `string` | `String` | Optional | — | Approved safe state or reason codes. Immutable. | Transition summary. | Phase 1 requirements and database requirements audit (conversation) |
-| `change.reasonCode` | `string` | `String` | Optional | — | Approved safe state or reason codes. Immutable. | Transition summary. | Phase 1 requirements and database requirements audit (conversation) |
-| `change.previousCheckOut` | `string` | `String` | Optional | — | Strict Gregorian YYYY-MM-DD. Allowed only for extension audit. Immutable. | Extension history. | [src/features/admin/domain/model.ts](../../src/features/admin/domain/model.ts) |
-| `change.newCheckOut` | `string` | `String` | Optional | — | Strict Gregorian YYYY-MM-DD. Allowed only for extension audit. Immutable. | Extension history. | [src/features/admin/domain/model.ts](../../src/features/admin/domain/model.ts) |
-| `commandKeyDigest` | `string` | `String` | Conditional | — | Required pair for replayable successful staff command. Immutable. Sensitive. | Replay identity and payload check. | Phase 1 requirements and database requirements audit (conversation) |
-| `payloadDigest` | `string` | `String` | Conditional | — | Required pair for replayable successful staff command. Immutable. Sensitive. | Replay identity and payload check. | Phase 1 requirements and database requirements audit (conversation) |
-| `result.entityId` | `objectId` | `Schema.Types.ObjectId` | Conditional | — | Target included in stable replay acknowledgment. Immutable. | Replay result identity. | Phase 1 requirements and database requirements audit (conversation) |
-| `result.revision` | `int` | `Schema.Types.Int32` | Optional | — | Positive if included. Immutable. | Replay revision. | Phase 1 requirements and database requirements audit (conversation) |
-| `result.status` | `int` | `Schema.Types.Int32` | Conditional | — | HTTP acknowledgment for replayable successful command. Immutable. | Replay status. | Phase 1 requirements and database requirements audit (conversation) |
 
 ## `Issuer`
 

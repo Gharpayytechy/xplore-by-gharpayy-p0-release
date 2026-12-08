@@ -45,9 +45,9 @@ export function InventoryPage() {
   return (
     <>
       <PageHeading
-        eyebrow="ROOMS & BEDS"
+        eyebrow="LOCAL TRAINING"
         title="Inventory"
-        description="Confirmed quantity, unknown coverage and local blackouts. Checkout dates are exclusive."
+        description="Browser-local training for rooms, beds and date coverage. Use synthetic records. Checkout dates are exclusive."
         action={
           <CreateButton
             label="Add room or bed"
