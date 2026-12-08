@@ -4910,3 +4910,11 @@ div:has(+ .xw-dialog) { backdrop-filter: blur(8px); background: color-mix(in okl
 @media (max-width:899px) { .sr-points { display:none; } }
 .sr-form input, .sr-form select { min-width:0; max-width:100%; box-sizing:border-box; }
 @media (max-width:420px) { .sr-row { grid-template-columns:minmax(0,1fr); } .sr-hero { padding:20px 12px; } }
+.sr-strip { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 0; font-size:12px; letter-spacing:.04em; color:var(--muted-foreground); border-bottom:1px solid var(--border); }
+.sr-strip > span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sr-strip a { text-decoration:underline; text-underline-offset:3px; color:var(--primary); white-space:nowrap; flex-shrink:0; }
+.sr-header { padding-top:10px; padding-bottom:10px; }
+.sr-header .wordmark { font-size:22px; font-weight:800; letter-spacing:-.5px; line-height:1; }
+.sr-header .wordmark small { font-size:7px; margin-top:4px; }
+.sr-header nav { gap:12px; font-size:13px; }
+@media (max-width:480px) { .sr-strip { font-size:11px; } .sr-strip > span { display:none; } }

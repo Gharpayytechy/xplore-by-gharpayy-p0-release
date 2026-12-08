@@ -17,7 +17,7 @@ export const Route = createFileRoute("/stay-request")({
   },
   head: () =>
     exploreHead(
-      "Find a furnished stay in Bengaluru",
+      "myg — Find a furnished stay in Bengaluru",
       "Furnished stays for 5–28 nights. Tell us what you need and the Gharpayy team will help you find the right fit.",
     ),
   component: Page,

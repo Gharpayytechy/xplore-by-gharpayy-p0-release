@@ -25,7 +25,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { addNights, iso, localityGuide, stayConfig } from "@/features/explore/inventory";
+import {
+  addNights,
+  iso,
+  localityGuide,
+  officialContactNumber,
+  officialContactUrl,
+  stayConfig,
+} from "@/features/explore/inventory";
 import { personas } from "@/features/explore/personas";
 import { BudgetFields } from "@/features/explore/budget-fields";
 import {
@@ -134,13 +141,21 @@ export function StayRequestPage({
   };
   return (
     <div className="sr-page">
+      <div className="sr-strip page-width">
+        <span>Furnished stays for 5–28 nights · Bengaluru</span>
+        <a href={officialContactUrl} target="_blank" rel="noreferrer">
+          WhatsApp{" "}
+          {officialContactNumber
+            .replace("+91", "+91 ")
+            .replace(/(\d{5})(\d{5})/, "$1 $2")}
+        </a>
+      </div>
       <header className="sr-header page-width">
-        <a href="/stay-request" className="wordmark" aria-label="xplore by Gharpayy">
-          xplore<small>BY GHARPAYY</small>
+        <a href="/stay-request" className="wordmark" aria-label="myg by Gharpayy">
+          myg<small>BY GHARPAYY</small>
         </a>
         <nav aria-label="Help">
           <a href="#how">How it works</a>
-          <a href="#privacy">Privacy</a>
         </nav>
       </header>
       <main>

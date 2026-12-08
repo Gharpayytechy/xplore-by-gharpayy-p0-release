@@ -29,3 +29,8 @@ The previous eight-night/relocation-minimum notes are superseded by the final us
 - [x] /stay-request landing with qualification form and direct WhatsApp handoff
 - [x] Shared structured daily budget across customer flows and admin capture
 - [x] Tests, 360/390/1440 checks, ADS_RELEASE.md; no publish
+
+# /stay-request rename + slim header
+- [x] Rename the page to "myg" in the header wordmark and tab title
+- [x] Add a slim single-line strip above a more compact header with one link
+- [x] Verify at 390/507/1440, run tests, commit
