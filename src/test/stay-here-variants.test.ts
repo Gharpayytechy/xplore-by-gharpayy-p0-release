@@ -1,18 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { requestPurposes } from "@/features/stay-request/data/request-purposes";
 import {
   blankRequirement,
   buildRequirementUrl,
   optionalRequirementErrors,
   requirementErrors,
-} from "@/features/stay-request/requirement";
+} from "@/features/stay-request/domain/requirement";
 import {
   allIntents,
   buildChatUrl,
   buildIntentTemplate,
   messageUrl,
   stayHereVariants,
-} from "@/features/stay-request/variants";
-import { requestPurposes } from "@/features/stay-request/landing";
+} from "@/features/stay-request/domain/variants";
+import { describe, expect, it } from "vitest";
 
 const TODAY = "2026-12-05";
 const dec = (u: string) => {

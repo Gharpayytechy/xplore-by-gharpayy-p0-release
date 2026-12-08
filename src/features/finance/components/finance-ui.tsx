@@ -1,7 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { Copy, Printer, Share2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -9,20 +6,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useAdmin } from "@/features/admin/state";
-import { Field, Money, Table } from "@/features/admin/components/admin-ui";
-import { id, type Quote } from "@/features/admin/domain/model";
-import {
-  inr,
-  invoiceLedger,
-  money,
-  quoteMessage,
-  totals,
-  trainingShare,
-  type Invoice,
-  type Line,
-  type Payment,
-} from "../domain/finance-model";
+import { Input } from "@/components/ui/input";
+import { Field, Table } from "@/features/admin/components/admin-ui";
+import type { Quote } from "@/features/admin/domain/workspace-schema";
+import { useAdmin } from "@/features/admin/state/admin-state";
+import type { Invoice, Line, Payment } from "@/features/finance/domain/finance-schema";
+import { invoiceLedger } from "@/features/finance/domain/ledger";
+import { inr, money, totals } from "@/features/finance/domain/money";
+import { quoteMessage, trainingShare } from "@/features/finance/domain/training-documents";
+import { id } from "@/lib/record-id";
+import { Copy, Plus, Printer, Share2, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 export function AmountInput({
   value,
   onChange,

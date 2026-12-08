@@ -1,7 +1,7 @@
-import { addNights, nights } from "@/features/explore/domain/inventory";
-import { days, durationError, id, today, type Workspace } from "@/features/admin/domain/model";
-import type { Snapshot } from "./finance-schema";
-import type { Pricing } from "./finance-schema";
+import { durationError } from "@/features/admin/domain/availability";
+import { id } from "@/lib/record-id";
+import { addNights, days, nights, today } from "@/lib/stay-dates";
+import type { Pricing, Snapshot } from "./finance-schema";
 import { safe } from "./money";
 
 export function expiryMs(ist: string) {
@@ -39,8 +39,13 @@ export function applicable(r: Pricing, date: string) {
   );
 }
 
-export function rateAt(w: Workspace, unitId: string, date: string, approvedOnly = true) {
-  return w.finance.pricing
+export function rateAt(
+  pricing: readonly Pricing[],
+  unitId: string,
+  date: string,
+  approvedOnly = true,
+) {
+  return pricing
     .filter(
       (r) =>
         r.unitId === unitId &&
@@ -53,7 +58,7 @@ export function rateAt(w: Workspace, unitId: string, date: string, approvedOnly 
 }
 
 export function priceStay(
-  w: Workspace,
+  pricing: readonly Pricing[],
   unitId: string,
   from: string,
   to: string,
@@ -69,7 +74,7 @@ export function priceStay(
   let rent = 0;
   const count = nights(from, to);
   if (basis === "Package") {
-    const base = w.finance.pricing.find(
+    const base = pricing.find(
       (r) =>
         r.unitId === unitId &&
         !r.archived &&
@@ -85,7 +90,7 @@ export function priceStay(
     rent = (base.packages[String(count)] ?? 0) * quantity;
   } else {
     for (const date of days(from, to)) {
-      const r = rateAt(w, unitId, date);
+      const r = rateAt(pricing, unitId, date);
       if (!r || r.nightly === null) throw new Error(`Approved rate unknown on ${date}.`);
       if (!used.some((x) => x.id === r.id)) used.push(r);
       rent += r.nightly * quantity;
@@ -96,7 +101,7 @@ export function priceStay(
     }
   }
   const base =
-    w.finance.pricing.find(
+    pricing.find(
       (r) =>
         r.unitId === unitId &&
         !r.archived &&

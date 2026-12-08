@@ -1,13 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { getPersona, personaSearch, personas } from "@/features/explore/data/personas";
 import {
   filterStays,
   inventory,
   minimumNightsFor,
-  nights,
   searchDefaults,
-} from "@/features/explore/inventory";
-import { getPersona, personaSearch, personas } from "@/features/explore/personas";
-import { defaultRelocationSearch, initialReviewStatus } from "@/features/explore/relocation";
+} from "@/features/explore/domain/inventory";
+import { defaultRelocationSearch, initialReviewStatus } from "@/features/explore/pages/relocation";
+import { nights } from "@/lib/stay-dates";
+import { describe, expect, it } from "vitest";
 describe("preserved persona journeys", () => {
   it("keeps twelve distinct journeys", () => {
     expect(personas).toHaveLength(12);

@@ -1,8 +1,8 @@
+import { safeUtm } from "@/features/stay-request/domain/requirement";
+import { stayHereVariants } from "@/features/stay-request/domain/variants";
+import { ConciergePage } from "@/features/stay-request/pages/concierge";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { ConciergePage } from "@/features/stay-request/variant-pages";
-import { safeUtm } from "@/features/stay-request/requirement";
-import { stayHereVariants } from "@/features/stay-request/variants";
-import { exploreHead } from "@/lib/explore-meta";
 const meta = stayHereVariants.find((v) => v.id === "concierge")!;
 export const Route = createFileRoute("/stay-here/concierge")({
   validateSearch: (raw: Record<string, unknown>) => safeUtm(raw),

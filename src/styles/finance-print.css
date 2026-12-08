@@ -1,0 +1,112 @@
+@page {
+  size: A4;
+  margin: 16mm;
+}
+@media print {
+  body:has(.finance-print-document) * {
+    visibility: hidden;
+  }
+  body:has(.finance-print-document) {
+    overflow: visible !important;
+    height: auto !important;
+  }
+  .finance-document-dialog {
+    position: absolute !important;
+    inset: 0 !important;
+    transform: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    height: auto !important;
+    padding: 0 !important;
+    display: block !important;
+    overflow: visible !important;
+  }
+  .finance-document-scroll {
+    overflow: visible !important;
+  }
+  .finance-print-document,
+  .finance-print-document * {
+    visibility: visible !important;
+  }
+  .finance-print-document {
+    padding: 0;
+    width: 100%;
+    font-size: 10pt;
+  }
+  .finance-print-document .ops-table-scroll {
+    overflow: visible;
+    border: 0;
+  }
+  .finance-print-document .ops-table {
+    min-width: 0;
+    width: 100%;
+    table-layout: fixed;
+  }
+  .finance-print-document td,
+  .finance-print-document th {
+    overflow-wrap: anywhere;
+    padding: 8px;
+  }
+  .finance-print-document thead {
+    display: table-header-group;
+  }
+  .finance-print-document tr,
+  .finance-paper-summary,
+  .finance-paper-header {
+    break-inside: avoid;
+  }
+  .finance-no-print {
+    display: none !important;
+  }
+}
+@media print {
+  body:has(.finance-print-document)
+    > *:not(.finance-document-dialog):not(:has(.finance-print-document)) {
+    display: none !important;
+  }
+  .finance-document-dialog {
+    translate: none !important;
+    scale: none !important;
+    animation: none !important;
+    transition: none !important;
+    margin: 0 !important;
+  }
+}
+@media print {
+  .finance-print-document {
+    line-height: 1.4;
+  }
+  .finance-paper-header {
+    padding-bottom: 10px;
+  }
+  .finance-paper-banner {
+    margin: 10px 0;
+    padding: 7px 10px;
+  }
+  .finance-paper-details {
+    margin: 10px 0;
+  }
+  .finance-print-document .finance-paper-details > div {
+    padding: 7px 0;
+  }
+  .finance-paper-summary {
+    margin: 12px 0 12px auto;
+  }
+  .finance-paper-summary p {
+    padding: 4px 0;
+  }
+  .finance-paper-terms {
+    margin-top: 12px;
+    padding-top: 8px;
+  }
+  .finance-print-document .finance-paper-terms h3 {
+    margin: 8px 0;
+  }
+  .finance-print-document footer {
+    padding-top: 8px;
+    margin-top: 14px;
+  }
+}

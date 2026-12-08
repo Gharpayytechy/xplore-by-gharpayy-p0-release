@@ -1,6 +1,6 @@
+import { LocalProfileProvider, useLocalProfile } from "@/features/explore/state/local-profile";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { LocalProfileProvider, useLocalProfile } from "@/features/explore/local-profile";
 describe("optional local profile privacy", () => {
   beforeEach(() => localStorage.clear());
   it("persists only explicitly saved local preferences across remounts", async () => {

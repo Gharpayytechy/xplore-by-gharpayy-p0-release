@@ -1,8 +1,8 @@
+import { safeUtm } from "@/features/stay-request/domain/requirement";
+import { stayHereVariants } from "@/features/stay-request/domain/variants";
+import { LifestylePage } from "@/features/stay-request/pages/lifestyle";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { LifestylePage } from "@/features/stay-request/variant-pages";
-import { safeUtm } from "@/features/stay-request/requirement";
-import { stayHereVariants } from "@/features/stay-request/variants";
-import { exploreHead } from "@/lib/explore-meta";
 const meta = stayHereVariants.find((v) => v.id === "lifestyle")!;
 export const Route = createFileRoute("/stay-here/lifestyle")({
   validateSearch: (raw: Record<string, unknown>) => safeUtm(raw),

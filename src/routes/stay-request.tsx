@@ -1,8 +1,8 @@
+import { localityGuide } from "@/features/explore/domain/inventory";
+import { safeUtm } from "@/features/stay-request/domain/requirement";
+import { StayRequestPage } from "@/features/stay-request/pages/landing";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { StayRequestPage } from "@/features/stay-request/landing";
-import { safeUtm } from "@/features/stay-request/requirement";
-import { localityGuide } from "@/features/explore/inventory";
-import { exploreHead } from "@/lib/explore-meta";
 export const Route = createFileRoute("/stay-request")({
   validateSearch: (raw: Record<string, unknown>) => {
     const area =

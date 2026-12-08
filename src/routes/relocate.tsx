@@ -1,6 +1,6 @@
+import { RelocatePage } from "@/features/explore/pages/relocation";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { RelocatePage } from "@/features/explore/relocation";
-import { exploreHead } from "@/lib/explore-meta";
 
 export const Route = createFileRoute("/relocate")({
   head: () =>

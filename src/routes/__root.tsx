@@ -1,22 +1,22 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
-  Outlet,
+  HeadContent,
   Link,
+  Outlet,
+  Scripts,
   createRootRouteWithContext,
   useRouter,
   useRouterState,
-  HeadContent,
-  Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
-import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
-import { DemoProvider } from "@/features/explore/demo-state";
-import { LocalProfileProvider } from "@/features/explore/local-profile";
-import { ExploreShell } from "@/features/explore/shared";
 import { Button } from "@/components/ui/button";
+import { ExploreShell } from "@/features/explore/components/explore-shell";
+import { DemoProvider } from "@/features/explore/state/demo-state";
+import { LocalProfileProvider } from "@/features/explore/state/local-profile";
+import { reportLovableError } from "../lib/lovable-error-reporting";
+import appCss from "../styles.css?url";
 
 function NotFoundComponent() {
   return (
@@ -132,7 +132,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const admin = useRouterState({
+  const usesIsolatedLayout = useRouterState({
     select: (s) =>
       s.location.pathname === "/admin" ||
       s.location.pathname.startsWith("/admin/") ||
@@ -144,7 +144,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      {admin ? (
+      {usesIsolatedLayout ? (
         <Outlet />
       ) : (
         <LocalProfileProvider>

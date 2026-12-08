@@ -1,4 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { parseDailyBudget } from "@/features/admin/domain/enquiry";
+import { personas } from "@/features/explore/data/personas";
+import {
+  buildWhatsAppUrl,
+  contactLink,
+  inventory,
+  searchDefaults,
+  validateSearch,
+} from "@/features/explore/domain/inventory";
+import { requestPurposes } from "@/features/stay-request/data/request-purposes";
 import {
   bandForAmount,
   budgetBands,
@@ -7,26 +16,17 @@ import {
   dailyRange,
   estimatedTotal,
   readBudget,
-} from "@/features/explore/budget";
+} from "@/features/stay-request/domain/budget";
 import {
+  accommodationTypes,
   blankRequirement,
   buildRequirementUrl,
   requirementErrors,
   safeUtm,
-  accommodationTypes,
   stayCategories,
   type Requirement,
-} from "@/features/stay-request/requirement";
-import { requestPurposes } from "@/features/stay-request/landing";
-import { personas } from "@/features/explore/personas";
-import {
-  buildWhatsAppUrl,
-  contactLink,
-  inventory,
-  searchDefaults,
-  validateSearch,
-} from "@/features/explore/inventory";
-import { parseDailyBudget } from "@/features/admin/model";
+} from "@/features/stay-request/domain/requirement";
+import { describe, expect, it } from "vitest";
 
 const TODAY = "2026-12-05";
 const decode = (url: string) => decodeURIComponent(url.split("?text=")[1] ?? "");

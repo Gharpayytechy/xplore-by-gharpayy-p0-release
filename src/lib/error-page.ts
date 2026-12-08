@@ -28,3 +28,16 @@ export function renderErrorPage(): string {
   </body>
 </html>`;
 }
+
+export function ssrErrorResponse(event: string, ...cause: [] | [unknown]): Response {
+  const requestId = crypto.randomUUID();
+  console.error(event, { requestId }, ...cause);
+  return new Response(renderErrorPage(), {
+    status: 500,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "x-request-id": requestId,
+    },
+  });
+}

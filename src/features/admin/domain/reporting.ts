@@ -1,5 +1,11 @@
+import {
+  completeness,
+  stages,
+  type Stage,
+  type Workspace,
+} from "@/features/admin/domain/workspace-schema";
+import { today } from "@/lib/stay-dates";
 import { addDays, format, parseISO } from "date-fns";
-import { completeness, stages, today, type Workspace, type Stage } from "./model";
 
 export interface Filters {
   from: string;

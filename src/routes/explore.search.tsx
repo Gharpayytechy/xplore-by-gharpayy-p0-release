@@ -1,7 +1,7 @@
+import { validateSearch as staySearch } from "@/features/explore/domain/inventory";
+import { SearchPage } from "@/features/explore/pages/search";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { SearchPage } from "@/features/explore/discovery";
-import { exploreHead } from "@/lib/explore-meta";
-import { validateSearch as staySearch } from "@/features/explore/inventory";
 export const Route = createFileRoute("/explore/search")({
   validateSearch: staySearch,
   head: () =>

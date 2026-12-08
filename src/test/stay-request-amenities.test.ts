@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { blankEnquiry, parseEnquiry } from "@/features/admin/domain/enquiry";
 import {
   allAmenities,
   amenityGroups,
@@ -6,14 +6,14 @@ import {
   cycleAmenity,
   depositError,
   depositText,
-} from "@/features/explore/amenities";
+} from "@/features/stay-request/domain/amenities";
 import {
   blankRequirement,
   buildRequirementUrl,
   requirementErrors,
   type Requirement,
-} from "@/features/stay-request/requirement";
-import { blankEnquiry, parseEnquiry } from "@/features/admin/model";
+} from "@/features/stay-request/domain/requirement";
+import { describe, expect, it } from "vitest";
 
 const TODAY = "2026-12-05";
 const decode = (url: string) => decodeURIComponent(url.split("?text=")[1] ?? "");

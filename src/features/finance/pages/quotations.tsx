@@ -1,20 +1,7 @@
-import { useState } from "react";
-import { Link } from "@tanstack/react-router";
-import { Eye, Check, Pencil, Share2, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { addNights, nights } from "@/features/explore/domain/inventory";
-import { useAdmin } from "@/features/admin/state/admin-state";
-import { today, matchingEnquiries, type Quote } from "@/features/admin/domain/model";
-import { priceStay, inr, quoteStatus, type QuoteInput } from "../domain/finance-model";
-import {
-  AmountField,
-  DocumentDialog,
-  LinesEditor,
-  newLine,
-  TotalStrip,
-} from "../components/finance-ui";
+import { Toolbar } from "@/features/admin/components/admin-layout";
 import {
   ActionIcon,
   Confirm,
@@ -25,8 +12,24 @@ import {
   PageHeading,
   Status,
   Table,
-  Toolbar,
 } from "@/features/admin/components/admin-ui";
+import { matchingEnquiries } from "@/features/admin/domain/reporting";
+import type { Quote } from "@/features/admin/domain/workspace-schema";
+import { useAdmin } from "@/features/admin/state/admin-state";
+import { inr } from "@/features/finance/domain/money";
+import { priceStay } from "@/features/finance/domain/pricing";
+import { quoteStatus, type QuoteInput } from "@/features/finance/domain/quote-validation";
+import { addNights, nights, today } from "@/lib/stay-dates";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight, Check, Eye, Pencil, Share2 } from "lucide-react";
+import { useState } from "react";
+import {
+  AmountField,
+  DocumentDialog,
+  LinesEditor,
+  newLine,
+  TotalStrip,
+} from "../components/finance-ui";
 export function QuotesPage() {
   const { w, filters, dispatch } = useAdmin();
   const [draft, setDraft] = useState<QuoteInput | null>(null);
@@ -43,7 +46,7 @@ export function QuotesPage() {
   const priced = (input: QuoteInput) => {
     try {
       const p = priceStay(
-        w,
+        w.finance.pricing,
         input.unitId,
         input.from,
         addNights(input.from, input.count),
@@ -102,7 +105,7 @@ export function QuotesPage() {
     if (!q) {
       try {
         const p = priceStay(
-          w,
+          w.finance.pricing,
           input.unitId,
           input.from,
           addNights(input.from, input.count),

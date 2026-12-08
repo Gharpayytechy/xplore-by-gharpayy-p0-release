@@ -1,8 +1,8 @@
+import { safeUtm } from "@/features/stay-request/domain/requirement";
+import { stayHereVariants } from "@/features/stay-request/domain/variants";
+import { GuildPage } from "@/features/stay-request/pages/guild";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { GuildPage } from "@/features/stay-request/variant-pages";
-import { safeUtm } from "@/features/stay-request/requirement";
-import { stayHereVariants } from "@/features/stay-request/variants";
-import { exploreHead } from "@/lib/explore-meta";
 const meta = stayHereVariants.find((v) => v.id === "guild")!;
 export const Route = createFileRoute("/stay-here/guild")({
   validateSearch: (raw: Record<string, unknown>) => safeUtm(raw),

@@ -1,29 +1,15 @@
+import { applyAction } from "@/features/admin/domain/model";
+import { emptyFilters } from "@/features/admin/domain/reporting";
+import { emptyWorkspace, type Workspace } from "@/features/admin/domain/workspace-schema";
+import { migrateFinance } from "@/features/finance/domain/finance-model";
+import type { Line } from "@/features/finance/domain/finance-schema";
+import { financeCsv, financeMetrics, invoiceLedger } from "@/features/finance/domain/ledger";
+import { money, totals } from "@/features/finance/domain/money";
+import { blankPricing, expiryMs, priceStay, rateAt } from "@/features/finance/domain/pricing";
+import { quoteStatus, type QuoteInput } from "@/features/finance/domain/quote-validation";
+import { trainingShare } from "@/features/finance/domain/training-documents";
+import { addNights, today } from "@/lib/stay-dates";
 import { describe, expect, it } from "vitest";
-import {
-  applyAction,
-  emptyWorkspace,
-  today,
-  emptyFilters,
-  type Workspace,
-} from "@/features/admin/model";
-import { addNights } from "@/features/explore/inventory";
-import {
-  blankPricing,
-  expiryMs,
-  financeCsv,
-  financeMetrics,
-  inr,
-  invoiceLedger,
-  migrateFinance,
-  money,
-  priceStay,
-  quoteStatus,
-  rateAt,
-  totals,
-  trainingShare,
-  type QuoteInput,
-  type Line,
-} from "@/features/admin/finance-model";
 function first<T>(rows: T[]): T {
   const value = rows[0];
   if (!value) throw new Error("Fixture missing");
@@ -151,23 +137,30 @@ describe("decimal-safe INR and manual line tax", () => {
 describe("effective pricing, packages and conflicts", () => {
   it("training base rate is known only in approved date coverage", () => {
     const w = fixture();
-    expect(rateAt(w, first(w.units).id, today())?.nightly).toBe(100000);
+    expect(rateAt(w.finance.pricing, first(w.units).id, today())?.nightly).toBe(100000);
     expect(() =>
-      priceStay(w, first(w.units).id, addNights(today(), 70), addNights(today(), 75), 1, "Nightly"),
+      priceStay(
+        w.finance.pricing,
+        first(w.units).id,
+        addNights(today(), 70),
+        addNights(today(), 75),
+        1,
+        "Nightly",
+      ),
     ).toThrow("unknown");
   });
   it("unknown rate is not zero", () => {
     const w = fixture();
     first(w.finance.pricing).nightly = null;
     expect(() =>
-      priceStay(w, first(w.units).id, today(), addNights(today(), 5), 1, "Nightly"),
+      priceStay(w.finance.pricing, first(w.units).id, today(), addNights(today(), 5), 1, "Nightly"),
     ).toThrow("unknown");
   });
   it("unapproved rate cannot price a quote", () => {
     const w = fixture();
     first(w.finance.pricing).approved = false;
     expect(() =>
-      priceStay(w, first(w.units).id, today(), addNights(today(), 5), 1, "Nightly"),
+      priceStay(w.finance.pricing, first(w.units).id, today(), addNights(today(), 5), 1, "Nightly"),
     ).toThrow("unknown");
   });
   it("seasonal outranks weekday/weekend and base", () => {
@@ -189,9 +182,9 @@ describe("effective pricing, packages and conflicts", () => {
         ],
         replace: false,
       });
-    expect(priceStay(w, base.unitId, today(), addNights(today(), 5), 1, "Nightly").rent).toBe(
-      1500000,
-    );
+    expect(
+      priceStay(w.finance.pricing, base.unitId, today(), addNights(today(), 5), 1, "Nightly").rent,
+    ).toBe(1500000);
   });
   it("weekday and weekend rates follow UTC calendar date", () => {
     let w = fixture();
@@ -213,7 +206,7 @@ describe("effective pricing, packages and conflicts", () => {
         replace: false,
       });
     const dates = Array.from({ length: 7 }, (_, i) => addNights(today(), i));
-    expect(dates.map((d) => rateAt(w, base.unitId, d)?.nightly).sort()).toEqual([
+    expect(dates.map((d) => rateAt(w.finance.pricing, base.unitId, d)?.nightly).sort()).toEqual([
       150000, 150000, 150000, 150000, 150000, 200000, 200000,
     ]);
   });
@@ -225,16 +218,24 @@ describe("effective pricing, packages and conflicts", () => {
       values: [{ ...base, id: "new-package", packages: { [String(count)]: 123456 } }],
       replace: true,
     });
-    expect(priceStay(w, base.unitId, today(), addNights(today(), count), 2, "Package").rent).toBe(
-      246912,
-    );
+    expect(
+      priceStay(w.finance.pricing, base.unitId, today(), addNights(today(), count), 2, "Package")
+        .rent,
+    ).toBe(246912);
   });
   it("28 nights equals one month checkout", () =>
     expect(addNights("2026-12-05", 28)).toBe("2027-01-02"));
   it.each([4, 29])("rejects %i-night pricing", (count) => {
     const w = fixture();
     expect(() =>
-      priceStay(w, first(w.units).id, today(), addNights(today(), count), 1, "Nightly"),
+      priceStay(
+        w.finance.pricing,
+        first(w.units).id,
+        today(),
+        addNights(today(), count),
+        1,
+        "Nightly",
+      ),
     ).toThrow();
   });
   it("package requires complete approved coverage", () => {
@@ -242,7 +243,7 @@ describe("effective pricing, packages and conflicts", () => {
     first(w.finance.pricing).packages = { "5": 100 };
     first(w.finance.pricing).to = addNights(today(), 4);
     expect(() =>
-      priceStay(w, first(w.units).id, today(), addNights(today(), 5), 1, "Package"),
+      priceStay(w.finance.pricing, first(w.units).id, today(), addNights(today(), 5), 1, "Package"),
     ).toThrow("complete stay");
   });
   it("same-kind overlap is rejected until replacement is confirmed", () => {
@@ -253,7 +254,7 @@ describe("effective pricing, packages and conflicts", () => {
     );
     const next = applyAction(w, { type: "pricing", values: [r], replace: true });
     expect(first(next.finance.pricing).archived).toBe(true);
-    expect(rateAt(next, r.unitId, today())?.nightly).toBe(123456);
+    expect(rateAt(next.finance.pricing, r.unitId, today())?.nightly).toBe(123456);
     expect(first(w.finance.pricing).archived).toBe(false);
   });
   it("bulk change is atomic on invalid inventory", () => {

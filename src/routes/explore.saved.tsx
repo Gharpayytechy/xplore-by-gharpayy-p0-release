@@ -1,6 +1,6 @@
+import { SavedPage } from "@/features/explore/pages/saved";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { SavedPage } from "@/features/explore/account-pages";
-import { exploreHead } from "@/lib/explore-meta";
 export const Route = createFileRoute("/explore/saved")({
   head: () =>
     exploreHead(

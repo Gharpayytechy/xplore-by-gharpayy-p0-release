@@ -1,7 +1,7 @@
+import { validateSearch as staySearch } from "@/features/explore/domain/inventory";
+import { BookingPage } from "@/features/explore/pages/booking";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { BookingPage } from "@/features/explore/stay-and-booking";
-import { exploreHead } from "@/lib/explore-meta";
-import { validateSearch as staySearch } from "@/features/explore/inventory";
 export const Route = createFileRoute("/explore/booking")({
   validateSearch: (raw: Record<string, unknown>) => ({
     ...staySearch(raw),

@@ -1,10 +1,11 @@
-import { RequestWizardButton } from "@/features/stay-request/request-wizard";
-import { useState } from "react";
-import { Link } from "@tanstack/react-router";
-import { ArrowRight, Building2, CalendarDays, Users, ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { addNights, dateError, money, buildWhatsAppUrl, stayConfig } from "../domain/inventory";
+import { buildWhatsAppUrl } from "@/features/explore/domain/inventory";
+import { RequestWizardButton } from "@/features/stay-request/components/request-wizard";
+import { addNights, dateError } from "@/lib/stay-dates";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight, Building2, CalendarDays, ClipboardCheck, Users } from "lucide-react";
+import { useState } from "react";
 export function CompaniesPage() {
   const [from, setFrom] = useState("");
   const [duration, setDuration] = useState(14);

@@ -1,6 +1,6 @@
+import { TasksPage } from "@/features/admin/pages/tasks";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { TasksPage } from "@/features/admin/operations";
-import { exploreHead } from "@/lib/explore-meta";
 export const Route = createFileRoute("/admin/tasks")({
   head: () => ({
     ...exploreHead(

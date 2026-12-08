@@ -1,7 +1,7 @@
+import { getPersona } from "@/features/explore/data/personas";
+import { PersonaPage } from "@/features/explore/pages/journeys";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { PersonaPage } from "@/features/explore/journeys";
-import { exploreHead } from "@/lib/explore-meta";
-import { getPersona } from "@/features/explore/personas";
 
 export const Route = createFileRoute("/journeys/$slug")({
   head: ({ params }) => {

@@ -1,6 +1,6 @@
+import { QuotesPage } from "@/features/finance/pages/quotations";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { QuotesPage } from "@/features/admin/pipeline";
-import { exploreHead } from "@/lib/explore-meta";
 export const Route = createFileRoute("/admin/quotes")({
   head: () => ({
     ...exploreHead(

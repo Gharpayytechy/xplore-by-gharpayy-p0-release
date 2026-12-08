@@ -60,9 +60,4 @@ export default tseslint.config(
     },
   },
   eslintPluginPrettier,
-  {
-    // These top-level feature files are intentionally compatibility barrels for moved modules.
-    files: ["src/features/admin/*.{ts,tsx}", "src/features/explore/*.{ts,tsx}"],
-    rules: { "react-refresh/only-export-components": "off" },
-  },
 );

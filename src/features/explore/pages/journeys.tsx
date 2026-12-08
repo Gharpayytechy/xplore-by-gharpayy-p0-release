@@ -1,18 +1,19 @@
-import { RequestWizardButton } from "@/features/stay-request/request-wizard";
-import { personaScenario } from "@/features/stay-request/wizard-scenarios";
-import { Link } from "@tanstack/react-router";
-import { ArrowRight, BriefcaseBusiness, Check, ChevronRight, Clock3, MapPin } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import { EmptyState, StayCard } from "../components/shared";
-import { inventory, searchDefaults } from "../domain/inventory";
-import { commonFaqs, getPersona, personaSearch, personas, type Persona } from "../data/personas";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/features/explore/components/shared";
+import { StayCard } from "@/features/explore/components/stay-card";
+import { inventory, searchDefaults } from "@/features/explore/domain/inventory";
+import { RequestWizardButton } from "@/features/stay-request/components/request-wizard";
+import { personaScenario } from "@/features/stay-request/domain/wizard-scenarios";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight, BriefcaseBusiness, Check, ChevronRight, Clock3, MapPin } from "lucide-react";
 import { personaFaqs } from "../data/persona-faqs";
+import { commonFaqs, getPersona, personaSearch, personas, type Persona } from "../data/personas";
 
 export function PersonaStrip({ detailed = false }: { detailed?: boolean }) {
   return (

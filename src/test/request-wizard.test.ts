@@ -1,21 +1,21 @@
-import { describe, expect, it } from "vitest";
-import {
-  applyScenario,
-  istToday,
-  personaScenario,
-  scenarios,
-  scenarioById,
-} from "@/features/stay-request/wizard-scenarios";
-import { stepsFor } from "@/features/stay-request/request-wizard";
+import { personas } from "@/features/explore/data/personas";
+import { requestPurposes } from "@/features/stay-request/data/request-purposes";
+import { allAmenities } from "@/features/stay-request/domain/amenities";
 import {
   blankRequirement,
   buildRequirementUrl,
   optionalRequirementErrors,
-} from "@/features/stay-request/requirement";
-import { requestPurposes } from "@/features/stay-request/landing";
-import { personas } from "@/features/explore/personas";
+} from "@/features/stay-request/domain/requirement";
+import {
+  applyScenario,
+  istToday,
+  personaScenario,
+  scenarioById,
+  scenarios,
+  stepsFor,
+} from "@/features/stay-request/domain/wizard-scenarios";
 import { icons } from "lucide-react";
-import { allAmenities } from "@/features/explore/amenities";
+import { describe, expect, it } from "vitest";
 
 const dec = (u: string) => {
   expect(u.startsWith("https://wa.me/918307396042?text=")).toBe(true);
