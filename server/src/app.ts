@@ -4,11 +4,12 @@ import helmet from "helmet";
 import { HttpError } from "./http/responses.ts";
 import { handleError, notFound } from "./middleware/error-handler.ts";
 import { requestContext } from "./middleware/request-context.ts";
-import { apiRoutes } from "./routes/health.ts";
+import { createHealthRouter } from "./routes/health.ts";
 
 export function createApp(
   allowedOrigins: ReadonlySet<string>,
   writeLog: (entry: string) => void = console.info,
+  isDatabaseReady: () => boolean | Promise<boolean> = () => false,
 ) {
   const app = express();
 
@@ -45,7 +46,7 @@ export function createApp(
     next();
   });
   app.use(express.json({ limit: 100 * 1024, inflate: false }));
-  app.use("/api/v1", apiRoutes);
+  app.use("/api/v1", createHealthRouter(isDatabaseReady));
   app.use(notFound);
   app.use(handleError);
 
