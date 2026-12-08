@@ -18,6 +18,7 @@ import {
 } from "./policy.ts";
 import { assertAuthStorage } from "./storage.ts";
 import { authModels, type Portal, type Purpose, type Session, type User } from "./models.ts";
+import { propertyModels } from "../property/models.ts";
 import {
   day,
   details,
@@ -58,6 +59,10 @@ const routePaths = [
   "/staff/users",
   "/staff/users/:id",
   "/staff/users/:id/:action",
+  "/properties",
+  "/properties/:id",
+  "/properties/:id/:action",
+  "/units",
 ];
 
 function input<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -134,7 +139,10 @@ export function createAuthRouter(
   );
   const attempts = new Map<string, { until: number; count: number }>();
   let dummyHash: Promise<string> | undefined;
-  const registries = new WeakMap<Connection, ReturnType<typeof authModels>>();
+  const registries = new WeakMap<
+    Connection,
+    ReturnType<typeof authModels> & ReturnType<typeof propertyModels>
+  >();
 
   async function database() {
     const connection = getConnection();
@@ -147,14 +155,14 @@ export function createAuthRouter(
     }
     let models = registries.get(connection);
     if (!models) {
-      models = authModels(connection, manifest);
+      models = { ...authModels(connection, manifest), ...propertyModels(connection, manifest) };
       registries.set(connection, models);
     }
     return { connection, ...models };
   }
   type Database = Awaited<ReturnType<typeof database>>;
 
-  router.use(["/auth", "/staff"], (req, _res, next) => {
+  router.use(["/auth", "/staff", "/properties", "/units", "/ownerships"], (req, _res, next) => {
     // Production stays closed until real email verification and deployment controls exist.
     if (process.env["NODE_ENV"] === "production") throw new HttpError("SERVICE_UNAVAILABLE");
     if (
@@ -641,5 +649,251 @@ export function createAuthRouter(
       },
     );
   }
+
+  const propertyInput = z.strictObject({
+    publicId: z.string().min(1).max(120),
+    name: z.string().min(1).max(200),
+    locality: z.string().min(1).max(120),
+    zone: z.string().max(120).optional(),
+    landmark: z.string().max(200).optional(),
+    monthlyTier: z.string().max(80).optional(),
+    roomOptions: z.array(z.string().max(80)).max(20),
+    publishedFacts: z.array(z.string().max(200)).max(40),
+    sourceUrl: z.string().url().optional(),
+    retrievedOn: z.string().optional(),
+    photos: z.array(z.record(z.string(), z.string())).max(20),
+    provenance: z.array(z.record(z.string(), z.string())).max(80),
+    state: z.enum(["Draft", "Review", "Published"]),
+  });
+  const unitInput = z.strictObject({
+    propertyId: idInput,
+    code: z.string().min(1).max(80),
+    name: z.string().min(1).max(160),
+    roomType: z.string().min(1).max(80),
+    kind: z.enum(["Room", "Bed"]),
+    capacity: z.number().int().min(1).max(50),
+    parentUnitId: idInput.optional(),
+    sellable: z.boolean().default(true),
+  });
+
+  router.get("/properties", async (req, res) => {
+    const db = await database();
+    const query = z
+      .object({
+        search: z.string().max(100).optional(),
+        locality: z.string().max(120).optional(),
+        state: z.enum(["Draft", "Review", "Published"]).optional(),
+        page: z.coerce.number().int().min(1).default(1),
+      })
+      .parse(req.query);
+    const filter = {
+      archived: false,
+      ...(query.state ? { state: query.state } : { state: "Published" }),
+      ...(query.locality && { locality: query.locality }),
+      ...(query.search && {
+        $or: [
+          { name: new RegExp(query.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") },
+          { publicId: query.search },
+        ],
+      }),
+    };
+    const rows = await db.properties
+      .find(filter)
+      .sort({ name: 1, _id: 1 })
+      .skip((query.page - 1) * 25)
+      .limit(26)
+      .lean();
+    sendData(res, { properties: rows.slice(0, 25), hasMore: rows.length > 25 });
+  });
+  router.get("/properties/:id", async (req, res) => {
+    const db = await database();
+    const property = await db.properties
+      .findOne({
+        $or: [
+          { publicId: req.params.id },
+          ...(idInput.safeParse(req.params.id).success ? [{ _id: req.params.id }] : []),
+        ],
+        archived: false,
+      })
+      .lean();
+    if (!property || property.state !== "Published") throw new HttpError("NOT_FOUND");
+    sendData(res, property);
+  });
+  router.post("/properties", authenticateCompany, permit("properties.create"), async (req, res) => {
+    const db = await database();
+    const payload = input(propertyInput, req.body);
+    const actor = authenticated(res).user;
+    const created = await db.connection.transaction(async (tx) => {
+      const [property] = await db.properties.create(
+        [{ ...payload, createdAt: new Date(), updatedAt: new Date() }],
+        { session: tx },
+      );
+      await audit(db, tx, res, "property.create", actor, undefined);
+      return property;
+    });
+    sendData(res, created);
+  });
+  for (const [action, permission] of [
+    ["review", "properties.review"],
+    ["publish", "properties.publish"],
+    ["archive", "properties.archive"],
+  ] as const) {
+    router.post(
+      `/properties/:id/${action}`,
+      authenticateCompany,
+      permit(permission),
+      async (req, res) => {
+        const db = await database();
+        const actor = authenticated(res).user;
+        const set =
+          action === "archive"
+            ? { archived: true }
+            : action === "publish"
+              ? { state: "Published", publishedAt: new Date() }
+              : { state: "Review" };
+        const property = await db.properties
+          .findOneAndUpdate(
+            { _id: req.params.id, archived: false },
+            { $set: set, $inc: { revision: 1 } },
+            { returnDocument: "after" },
+          )
+          .lean();
+        if (!property) throw new HttpError("NOT_FOUND");
+        const auditSession = await db.connection.startSession();
+        try {
+          await audit(db, auditSession, res, `property.${action}`, actor);
+        } finally {
+          await auditSession.endSession();
+        }
+        sendData(res, property);
+      },
+    );
+  }
+  router.post("/units", authenticateCompany, permit("units.create"), async (req, res) => {
+    const db = await database();
+    const payload = input(unitInput, req.body);
+    if (payload.kind === "Bed" && payload.capacity !== 1) throw new HttpError("INVALID_BODY");
+    if (payload.kind === "Bed" && payload.parentUnitId) {
+      const parent = await db.units.findOne({
+        _id: payload.parentUnitId,
+        propertyId: payload.propertyId,
+        kind: "Room",
+        archived: false,
+      });
+      if (!parent) throw new HttpError("INVALID_BODY");
+    }
+    const created = await db.units.create({
+      ...payload,
+      propertyId: payload.propertyId,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    sendData(res, created);
+  });
+  router.get("/units", authenticateCompany, permit("units.view"), async (req, res) => {
+    const db = await database();
+    const propertyId = req.query.propertyId;
+    const rows = await db.units
+      .find({ archived: false, ...(typeof propertyId === "string" && { propertyId }) })
+      .sort({ code: 1 })
+      .lean();
+    sendData(res, { units: rows });
+  });
+  router.get("/owner/properties", authenticatePortal, async (_req, res) => {
+    const auth = authenticated(res);
+    if (auth.user.role !== "Property Owner") throw new HttpError("FORBIDDEN");
+    const db = await database();
+    const grants = await db.property_ownerships
+      .find({ ownerUserId: auth.user._id, accessStatus: "Active", archived: false })
+      .lean();
+    sendData(res, {
+      properties: await db.properties
+        .find({
+          _id: { $in: grants.map((grant) => grant.propertyId) },
+          archived: false,
+          state: "Published",
+        })
+        .lean(),
+    });
+  });
+  router.get("/ownerships", authenticateCompany, permit("ownership.view"), async (_req, res) => {
+    const db = await database();
+    sendData(res, {
+      ownerships: await db.property_ownerships
+        .find({ archived: false })
+        .sort({ createdAt: -1 })
+        .lean(),
+    });
+  });
+  router.post("/ownerships", authenticateCompany, permit("ownership.manage"), async (req, res) => {
+    const db = await database();
+    const payload = input(
+      z.strictObject({
+        propertyId: idInput,
+        onboardingAlias: z.string().min(1).max(120),
+        onboardingContact: z.string().max(160).optional(),
+      }),
+      req.body,
+    );
+    sendData(
+      res,
+      await db.property_ownerships.create({
+        ...payload,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      }),
+    );
+  });
+  router.post(
+    "/ownerships/:id/grant",
+    authenticateCompany,
+    permit("ownership.grant"),
+    async (req, res) => {
+      const db = await database();
+      const actor = authenticated(res).user;
+      const record = await db.property_ownerships.findById(req.params.id);
+      const checks = record?.checks as
+        { agreement?: boolean; identity?: boolean; photos?: boolean; terms?: boolean } | undefined;
+      if (
+        !record ||
+        !record.ownerUserId ||
+        !checks?.agreement ||
+        !checks.identity ||
+        !checks.photos ||
+        !checks.terms
+      )
+        throw new HttpError("INVALID_BODY");
+      sendData(
+        res,
+        await db.property_ownerships
+          .findByIdAndUpdate(
+            req.params.id,
+            {
+              $set: { accessStatus: "Active", grantedByUserId: actor._id, grantedAt: new Date() },
+              $inc: { revision: 1 },
+            },
+            { returnDocument: "after" },
+          )
+          .lean(),
+      );
+    },
+  );
+  router.post(
+    "/ownerships/:id/revoke",
+    authenticateCompany,
+    permit("ownership.revoke"),
+    async (req, res) => {
+      const db = await database();
+      const updated = await db.property_ownerships
+        .findByIdAndUpdate(
+          req.params.id,
+          { $set: { accessStatus: "Revoked", revokedAt: new Date() }, $inc: { revision: 1 } },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!updated) throw new HttpError("NOT_FOUND");
+      sendData(res, updated);
+    },
+  );
   return router;
 }
