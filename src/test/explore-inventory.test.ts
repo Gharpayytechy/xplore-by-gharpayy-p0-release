@@ -1,20 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { officialBookingUrl } from "@/config/public-handoffs";
 import {
-  dateError,
+  availabilityFor,
+  contactLink,
+  createDraft,
   filterStays,
   inventory,
-  availabilityFor,
-  quoteFor,
-  monthlyPgBands,
-  nights,
-  searchDefaults,
-  stayConfig,
-  validateSearch,
-  createDraft,
-  contactLink,
-  officialBookingUrl,
   localityGuide,
-} from "@/features/explore/inventory";
+  monthlyPgBands,
+  quoteFor,
+  searchDefaults,
+  validateSearch,
+} from "@/features/explore/domain/inventory";
+import { dateError, nights, stayConfig } from "@/lib/stay-dates";
+import { describe, expect, it } from "vitest";
 const TODAY = "2026-12-04";
 function firstStay() {
   const stay = inventory[0];

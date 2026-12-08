@@ -1,6 +1,6 @@
+import { CompaniesPage } from "@/features/explore/pages/companies";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { CompaniesPage } from "@/features/explore/companies";
-import { exploreHead } from "@/lib/explore-meta";
 
 export const Route = createFileRoute("/companies")({
   head: () =>

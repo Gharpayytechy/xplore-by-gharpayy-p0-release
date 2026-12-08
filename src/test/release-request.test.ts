@@ -1,17 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { canonicalListingUrl, cleanPropertyLink } from "@/config/public-handoffs";
 import {
-  addNights,
   buildWhatsAppUrl,
-  canonicalListingUrl,
-  cleanPropertyLink,
   contactLink,
-  dateError,
   inventory,
-  nights,
   requestError,
   searchDefaults,
-  stayConfig,
-} from "@/features/explore/inventory";
+} from "@/features/explore/domain/inventory";
+import { addNights, dateError, nights, stayConfig } from "@/lib/stay-dates";
+import { describe, expect, it } from "vitest";
 
 const TODAY = "2026-12-05";
 const FROM = "2027-01-05";

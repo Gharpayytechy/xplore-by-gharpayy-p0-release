@@ -1,5 +1,5 @@
+import type { DemoTrip } from "@/features/explore/domain/inventory";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import type { DemoTrip } from "../domain/inventory";
 interface DemoState {
   saved: string[];
   compare: string[];

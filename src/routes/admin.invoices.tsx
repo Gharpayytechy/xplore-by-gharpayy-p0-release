@@ -1,6 +1,6 @@
+import { InvoicesPage } from "@/features/finance/pages/invoices";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { InvoicesPage } from "@/features/admin/invoices";
-import { exploreHead } from "@/lib/explore-meta";
 export const Route = createFileRoute("/admin/invoices")({
   head: () => ({
     meta: [

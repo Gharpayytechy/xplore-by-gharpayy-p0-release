@@ -1,6 +1,6 @@
-import { ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { contactLink, type SearchValues, type Stay } from "../domain/inventory";
+import { contactLink, type SearchValues, type Stay } from "@/features/explore/domain/inventory";
+import { ArrowRight } from "lucide-react";
 
 export function RequestAction({
   stay,

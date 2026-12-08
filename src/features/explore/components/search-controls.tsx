@@ -1,33 +1,29 @@
-import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
-import { Search, MapPin, CalendarDays, Users, SlidersHorizontal, Check } from "lucide-react";
-import { parseISO, isValid, format, addDays } from "date-fns";
-import type { DateRange } from "react-day-picker";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Calendar } from "@/components/ui/calendar";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
-  SheetDescription,
 } from "@/components/ui/sheet";
+import { GuestSelector } from "@/features/explore/components/stay-detail-fields";
 import {
-  destinations,
-  dateError,
-  iso,
-  nights,
-  stayConfig,
   amenityOptions,
+  destinations,
+  minimumNightsFor,
   propertyTypes,
   searchDefaults,
-  money,
-  minimumNightsFor,
   type SearchValues,
-} from "../domain/inventory";
-import { GuestSelector } from "./shared";
+} from "@/features/explore/domain/inventory";
+import { dateError, iso, nights, stayConfig } from "@/lib/stay-dates";
+import { useNavigate } from "@tanstack/react-router";
+import { addDays, format, isValid, parseISO } from "date-fns";
+import { CalendarDays, Check, MapPin, Search, SlidersHorizontal, Users } from "lucide-react";
+import { useState } from "react";
+import type { DateRange } from "react-day-picker";
 import { personas } from "../data/personas";
 
 export function DateRangePicker({

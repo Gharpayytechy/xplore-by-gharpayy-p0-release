@@ -1,24 +1,19 @@
-import { describe, expect, it } from "vitest";
-import { addNights } from "@/features/explore/inventory";
+import { availabilityError } from "@/features/admin/domain/availability";
+import { blankEnquiry, parseEnquiry } from "@/features/admin/domain/enquiry";
+import { applyAction } from "@/features/admin/domain/model";
+import { quoteMath } from "@/features/admin/domain/quotes";
+import { emptyFilters, metrics, reportCsv } from "@/features/admin/domain/reporting";
 import {
-  applyAction,
-  availabilityError,
-  blankEnquiry,
   blankProperty,
   completeness,
-  emptyFilters,
   emptyWorkspace,
-  id,
-  metrics,
-  parseEnquiry,
-  quoteMath,
-  reportCsv,
-  today,
   workspaceSchema,
-  type Enquiry,
   type Quote,
   type Workspace,
-} from "@/features/admin/model";
+} from "@/features/admin/domain/workspace-schema";
+import { id } from "@/lib/record-id";
+import { addNights, today } from "@/lib/stay-dates";
+import { describe, expect, it } from "vitest";
 function fixture() {
   return applyAction(emptyWorkspace(), { type: "training" });
 }

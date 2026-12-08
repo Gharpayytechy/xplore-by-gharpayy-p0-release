@@ -1,61 +1,58 @@
-# xplore by Gharpayy — P0 Release
+# Xplore by Gharpayy
 
-Create a NEW standalone project Explore by Gharpayy, premium Airbnb-inspired Bengaluru extended stays marketplace. Stay longer. Live better. Minimum 8 nights configurable; weekly, fortnightly, monthly and longer. Use Gharpayy brand colors from public website if accessible, centralized tokens, photo-first premium editorial responsive mobile-first design. Build /explore home, /explore/search, /explore/stay/:id, /explore/saved, /explore/booking, /explore/trips, /explore/corporate, /explore/for-owners; root redirects to explore. Search destination dates guests, duration chips 8–14,15–29,30+, property categories studios, serviced apartments, private rooms, entire homes, coliving. Bengaluru locality discovery Koramangala, HSR, Whitefield, Brookfield, Bellandur, Mahadevapura, Manyata, Yeshwanthpur, BTM, Indiranagar; internship, relocation, corporate, temporary home collections. 12 clearly labeled demo properties with illustrative photos, no fabricated real reviews or verification. Real search filters all-in budget, dates, type, amenities, kitchen, WiFi, food, laundry, workspace, gender policy; sorting, favorites, compare 3, recently viewed. Detail gallery, approximate locality landmarks only, calendar availability, total stay cost and refundable deposit separately, fees, rules, cancellation and extension terms. Four-step flow Discover → Shortlist and validate fit → Confirm dates and virtual/in-person tour or request stay → Review terms and demo booking confirmation. Payment never earlier, no actual payments or real PII. In-app communication demo, trip management, extension request, help, no mandatory WhatsApp. Owner page: launch/manage or booking growth, stay potential review, stay passport, owner-approved rate floor, calendar blocks, written terms, no guaranteed income. Corporate enquiry demo. Working navigation, typed data, date validation, real pricing calculation, accessible forms, empty states, mobile responsive, no dead buttons. Demo data only, no backend provisioning, paid integrations or public deployment. Test build and core journeys. Prioritize polished customer discovery, listings and booking; modular for future StayOS integration. Do not modify any existing project.
+Xplore helps people discover furnished extended stays in Bengaluru. Customers can browse a sourced catalogue, compare and save properties, keep local plans, and prepare a stay enquiry. Date-level availability and exact quotes require confirmation. The stay-request landing and four Stay Here campaigns provide requirement-first enquiry flows through WhatsApp.
 
-This project was built with [Lovable](https://lovable.dev).
-
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/a089512d-1ddf-43cd-a0a2-5bea92218334).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+The operations and finance console is a local training workspace for enquiries, inventory, quotations, reservations and invoices. Use synthetic records. The customer profile, saved plans and training workspace use separate versioned browser storage. The app has no production API, database, online authentication or payment processing.
 
 ## Development
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+The frontend uses TypeScript, React, TanStack Start and Router, Vite, Tailwind CSS, and Vitest. Install the existing dependencies with the npm lockfile for local development.
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+npm ci
+npm run dev -- --port 8080
 ```
 
-## Architecture
-
-This is a frontend-only TanStack Start application. File-based routes live in
-`src/routes`; the generated `src/routeTree.gen.ts` must not be edited manually.
-
-Feature code is organized by product boundary:
-
-- `src/features/explore/data` contains sourced catalogue and persona data.
-- `src/features/explore/domain` contains customer search, date and stay rules.
-- `src/features/explore/pages` contains customer page implementations.
-- `src/features/explore/components` contains customer-specific reusable UI.
-- `src/features/explore/state` contains browser-local customer providers.
-- `src/features/admin/domain` contains the local operations model and Zod validation.
-- `src/features/admin/pages` contains operations pages.
-- `src/features/admin/components` contains the admin shell and controls.
-- `src/features/admin/state` contains the local training workspace provider.
-- `src/features/finance/domain` contains integer-paise pricing and finance rules.
-- `src/features/finance/pages` contains quotation, invoice and pricing pages.
-- `src/features/finance/components` contains finance-specific UI.
-- `src/components/ui` contains reusable Radix/shadcn-style primitives.
-- `src/styles` contains the Tailwind entry stylesheet.
-
-Customer saved IDs, comparisons, trips, profile preferences and the admin
-training workspace are persisted in versioned browser storage. There is no
-database, production API, authentication, payment integration or durable
-booking service. Admin and finance screens are local training tools only.
-
-## Commands
+Open http://localhost:8080/. Run verification with:
 
 ```sh
-npm run dev
-npm run build
+./node_modules/.bin/tsc --noEmit
 npm run lint
 npm test -- --maxWorkers=2
-./node_modules/.bin/tsc --noEmit
+npm run build
 ```
+
+The production build uses the Lovable Vite preset, TanStack Start SSR and Nitro’s Cloudflare target. `src/server.ts` and `src/start.ts` configure rendering and middleware. The TanStack plugin owns `src/routeTree.gen.ts`.
+
+## Production preview
+
+Use an existing Wrangler 4 installation with support for the compatibility date in Nitro’s generated Worker configuration. The preview script uses Wrangler from the local npm toolchain or your PATH. Install Wrangler separately if it is unavailable.
+
+```sh
+npm run build
+npm run preview
+```
+
+Wrangler runs the built Worker and serves its static assets locally using `.output/server/wrangler.json`.
+
+## Repository layout
+
+| Path | Responsibility |
+| --- | --- |
+| `src/routes` | Typed file-based route adapters, metadata and layout boundaries |
+| `src/features/explore` | Customer pages, sourced catalogue, discovery rules and browser state |
+| `src/features/stay-request` | Acquisition pages, preference forms, scenario wizard and request messages |
+| `src/features/admin` | Training workspace schema, operations, reporting, pages and provider |
+| `src/features/finance` | Training rates, quote validation, invoices, ledger, amounts and Finance UI |
+| `src/components/ui` | Reusable Radix and shadcn primitives |
+| `src/config`, `src/lib` | Public handoff configuration, date helpers and shared SSR support |
+| `src/styles` | Ordered Tailwind, theme, feature and invoice print stylesheets |
+| `src/assets`, `public` | Local imagery, provenance-related asset metadata and public files |
+| `src/test` | Unit and integration regression suites |
+| `docs` | Roadmap and historical release evidence |
+
+## Future business API
+
+The intended business backend is a separate Node.js, Express and TypeScript service backed by MongoDB. Integrate it through narrow request and response contracts. Keep local training records separate from production data. Real inventory and finance require server-side authorization, atomic reservation and ledger changes, and durable audit history. See [repository guidance](AGENTS.md) and the [roadmap](docs/roadmap.md).
+
+The frontend is connected to [Lovable](https://lovable.dev/projects/a089512d-1ddf-43cd-a0a2-5bea92218334). Use the connected editor for Lovable-managed resources and preserve published Git history.

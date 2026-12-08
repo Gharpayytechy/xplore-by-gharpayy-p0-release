@@ -1,6 +1,6 @@
+import { RelocationPage } from "@/features/admin/pages/relocation";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { RelocationPage } from "@/features/admin/operations";
-import { exploreHead } from "@/lib/explore-meta";
 export const Route = createFileRoute("/admin/relocation")({
   head: () => ({
     ...exploreHead(

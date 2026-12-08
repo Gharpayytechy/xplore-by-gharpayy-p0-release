@@ -2,9 +2,9 @@ import { QueryClient } from "@tanstack/react-query";
 import { createRouter, rootRouteId } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
+import { personas } from "@/features/explore/data/personas";
+import { inventory } from "@/features/explore/domain/inventory";
 import { routeTree } from "@/routeTree.gen";
-import { inventory } from "@/features/explore/inventory";
-import { personas } from "@/features/explore/personas";
 
 // Match routes without running loaders or rendering: loaders may need a server or
 // network the test run lacks, and jsdom never loads the stylesheets React waits on.

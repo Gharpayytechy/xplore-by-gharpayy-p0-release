@@ -1,6 +1,6 @@
+import { SettingsPage } from "@/features/admin/pages/settings";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { SettingsPage } from "@/features/admin/operations";
-import { exploreHead } from "@/lib/explore-meta";
 export const Route = createFileRoute("/admin/settings")({
   head: () => ({
     ...exploreHead(

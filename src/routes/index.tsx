@@ -1,6 +1,6 @@
+import { DiscoveryPage } from "@/features/explore/pages/discovery";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { DiscoveryPage } from "@/features/explore/discovery";
-import { exploreHead } from "@/lib/explore-meta";
 export const Route = createFileRoute("/")({
   head: () =>
     exploreHead(

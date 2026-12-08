@@ -1,8 +1,7 @@
+import { inventory, validateSearch as staySearch } from "@/features/explore/domain/inventory";
+import { StayPage } from "@/features/explore/pages/stay-detail";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { StayPage } from "@/features/explore/stay-and-booking";
-import { exploreHead } from "@/lib/explore-meta";
-import { inventory } from "@/features/explore/inventory";
-import { validateSearch as staySearch } from "@/features/explore/inventory";
 export const Route = createFileRoute("/explore/stay/$id")({
   validateSearch: staySearch,
   head: ({ params }) => {

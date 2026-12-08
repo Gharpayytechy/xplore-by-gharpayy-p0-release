@@ -1,6 +1,6 @@
+import { InventoryPage } from "@/features/admin/pages/inventory";
+import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
-import { InventoryPage } from "@/features/admin/properties-inventory";
-import { exploreHead } from "@/lib/explore-meta";
 export const Route = createFileRoute("/admin/inventory")({
   head: () => ({
     ...exploreHead(

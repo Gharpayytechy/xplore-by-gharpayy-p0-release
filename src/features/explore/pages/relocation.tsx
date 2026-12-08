@@ -1,25 +1,25 @@
-import { RequestWizardButton } from "@/features/stay-request/request-wizard";
-import { useState } from "react";
-import { Link } from "@tanstack/react-router";
-import { ArrowRight, BriefcaseBusiness, CheckCircle2, ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DateRangePicker } from "../components/search-controls";
-import { EmptyState, PriceBreakdown, StayCard } from "../components/shared";
+import { EmptyState } from "@/features/explore/components/shared";
+import { StayCard } from "@/features/explore/components/stay-card";
+import { PriceBreakdown } from "@/features/explore/components/stay-detail-fields";
 import {
+  contactLink,
+  createDraft,
   destinations,
   filterStays,
   inventory,
   minimumNightsFor,
-  nights,
-  dateError,
-  addNights,
-  createDraft,
-  contactLink,
   searchDefaults,
   type SearchValues,
-} from "../domain/inventory";
-import { personaSearch, getPersona } from "../data/personas";
+} from "@/features/explore/domain/inventory";
+import { RequestWizardButton } from "@/features/stay-request/components/request-wizard";
+import { addNights, dateError, nights } from "@/lib/stay-dates";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight, BriefcaseBusiness, CheckCircle2, ClipboardCheck } from "lucide-react";
+import { useState } from "react";
+import { DateRangePicker } from "../components/search-controls";
+import { getPersona, personaSearch } from "../data/personas";
 import { useDemo } from "../state/demo-state";
 export type Funding = "employer" | "allowance" | "employee";
 export function initialReviewStatus(_funding: Funding) {

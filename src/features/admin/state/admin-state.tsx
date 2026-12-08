@@ -1,15 +1,13 @@
-import { migrateFinance } from "@/features/finance/domain/finance-model";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { applyAction, type Action } from "@/features/admin/domain/model";
+import { emptyFilters, type Filters } from "@/features/admin/domain/reporting";
 import {
-  applyAction,
-  emptyFilters,
   emptyWorkspace,
-  id,
   workspaceSchema,
-  type Action,
-  type Filters,
   type Workspace,
-} from "../domain/model";
+} from "@/features/admin/domain/workspace-schema";
+import { migrateFinance } from "@/features/finance/domain/finance-model";
+import { id } from "@/lib/record-id";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 export const adminStorageKey = "xplore-admin-training-v1";
 const Context = createContext<{
   w: Workspace;

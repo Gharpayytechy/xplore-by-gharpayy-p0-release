@@ -1,33 +1,7 @@
-import { useState } from "react";
-import { Link } from "@tanstack/react-router";
-import {
-  Eye,
-  Pencil,
-  Check,
-  Download,
-  Receipt,
-  Banknote,
-  Undo2,
-  X,
-  ArrowRight,
-} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useAdmin } from "@/features/admin/state/admin-state";
-import { today } from "@/features/admin/domain/model";
-import {
-  financeCsv,
-  financeInvoices,
-  financeMetrics,
-  inr,
-  invoiceLedger,
-  quoteStatus,
-  type Finance,
-  type Invoice,
-  type Payment,
-} from "../domain/finance-model";
-import { AmountField, DocumentDialog, LinesEditor, TotalStrip } from "../components/finance-ui";
+import { Toolbar } from "@/features/admin/components/admin-layout";
 import {
   ActionIcon,
   Confirm,
@@ -37,46 +11,22 @@ import {
   PageHeading,
   Status,
   Table,
-  Toolbar,
 } from "@/features/admin/components/admin-ui";
-export function FinanceSummary() {
-  const { w, filters } = useAdmin();
-  const m = financeMetrics(w, filters);
-  return (
-    <section className="finance-summary">
-      <div className="ops-section-head">
-        <h2>Collections & receivables</h2>
-        <Button asChild variant="link">
-          <Link to="/admin/invoices">
-            Invoices <ArrowRight />
-          </Link>
-        </Button>
-      </div>
-      <div className="ops-metrics">
-        {[
-          ["Charge receivables", inr(m.receivables)],
-          ["Net collected charges", inr(m.collection)],
-          ["Refundable deposit liability", inr(m.deposit)],
-          ["Expected invoiced charges", inr(m.expected)],
-          ["Due invoices", m.due],
-          ["Quote expiry within 24h", m.expiring],
-        ].map(([label, value]) => (
-          <div key={label}>
-            <span>{label}</span>
-            <strong className="finance-metric-value">{value}</strong>
-            <small>
-              {m.count} issued non-void invoices · {m.collections} collection/refund records
-            </small>
-          </div>
-        ))}
-      </div>
-      <p className="fine-print mt-3">
-        Collection is recorded cash flow, not recognized revenue. Expected charges exclude
-        refundable deposits, pro formas, drafts and voids; credits reduce expected charges.
-      </p>
-    </section>
-  );
-}
+import { useAdmin } from "@/features/admin/state/admin-state";
+import {
+  AmountField,
+  DocumentDialog,
+  LinesEditor,
+  TotalStrip,
+} from "@/features/finance/components/finance-ui";
+import type { Invoice, Payment } from "@/features/finance/domain/finance-schema";
+import { financeCsv, financeInvoices, invoiceLedger } from "@/features/finance/domain/ledger";
+import { inr } from "@/features/finance/domain/money";
+import { quoteStatus } from "@/features/finance/domain/quote-validation";
+import { today } from "@/lib/stay-dates";
+import { Banknote, Check, Download, Eye, Pencil, Receipt, Undo2, X } from "lucide-react";
+import { useState } from "react";
+
 export function InvoicesPage() {
   const { w, filters, dispatch } = useAdmin();
   const [status, setStatus] = useState("");
@@ -589,63 +539,5 @@ export function InvoicesPage() {
         }}
       />
     </>
-  );
-}
-export function FinanceSettings() {
-  const { w, dispatch } = useAdmin();
-  const [draft, setDraft] = useState<Finance["config"]>(w.finance.config);
-  return (
-    <section className="finance-settings">
-      <h2 className="ops-section-title">Training document identity & instructions</h2>
-      <div className="ops-form-grid">
-        <Field label="Synthetic legal entity">
-          <Input
-            value={draft.entity}
-            onChange={(e) => setDraft({ ...draft, entity: e.target.value })}
-          />
-        </Field>
-        <Field label="Synthetic GSTIN field (optional)">
-          <Input
-            value={draft.gstin}
-            onChange={(e) => setDraft({ ...draft, gstin: e.target.value })}
-          />
-        </Field>
-        <Field label="Synthetic invoice address">
-          <Input
-            value={draft.address}
-            onChange={(e) => setDraft({ ...draft, address: e.target.value })}
-          />
-        </Field>
-        <label className="ops-check">
-          <input
-            type="checkbox"
-            checked={draft.verified}
-            onChange={(e) => setDraft({ ...draft, verified: e.target.checked })}
-          />
-          Staff-supplied identity verified — training assertion only
-        </label>
-        <Field label="Training payment instructions (no phone / live link)">
-          <Textarea
-            value={draft.paymentInstruction}
-            onChange={(e) => setDraft({ ...draft, paymentInstruction: e.target.value })}
-          />
-        </Field>
-        <label className="ops-check">
-          <input
-            type="checkbox"
-            checked={draft.paymentVerified}
-            onChange={(e) => setDraft({ ...draft, paymentVerified: e.target.checked })}
-          />
-          Explicitly verified training instructions
-        </label>
-      </div>
-      <Button variant="outline" onClick={() => dispatch({ type: "financeConfig", value: draft })}>
-        Save training document settings
-      </Button>
-      <p className="fine-print mt-3">
-        All documents remain labelled training; no compliance claim. Tax is optional per charge line
-        and never applied to refundable deposits by default. No live payment is configured.
-      </p>
-    </section>
   );
 }

@@ -1,40 +1,27 @@
-import { addDays, differenceInCalendarDays, format, isValid, parseISO, startOfDay } from "date-fns";
-import { propertyCatalogue } from "../data/catalogue";
-import { budgetError, dailyBudgetText, readBudget } from "@/features/explore/budget";
+import {
+  canonicalListingUrl,
+  cleanPropertyLink,
+  officialContactUrl,
+  retrievedAt,
+} from "@/config/public-handoffs";
+import { propertyCatalogue } from "@/features/explore/data/catalogue";
+import { budgetError, dailyBudgetText, readBudget } from "@/features/stay-request/domain/budget";
+import { dateError, iso, nights, stayConfig } from "@/lib/stay-dates";
 
-export const stayConfig = {
-  minimumNights: 5,
-  maximumNights: 28,
-  presets: [5, 7, 14, 21, 28],
-} as const;
 // Relocation defaults to fourteen nights; the general five-night minimum still applies.
 export const relocationProgrammeNights = 14;
+
 export const photos = [propertyCatalogue[0]?.images[0]?.url];
-export const retrievedAt = "2026-12-04";
-export const officialBookingUrl = "https://cal.com/gharpayy.com/stay";
-export const officialContactNumber = "+918307396042";
-export const officialContactUrl = "https://wa.me/918307396042?text=";
-export const listingOrigin = "https://id-preview--a089512d-1ddf-43cd-a0a2-5bea92218334.lovable.app";
-export function canonicalListingUrl(id: string) {
-  return `${listingOrigin}/explore/stay/${encodeURIComponent(id)}`;
-}
-export function cleanPropertyLink(value: string) {
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "https:") return "";
-    return `${url.origin}${url.pathname}`;
-  } catch {
-    return "";
-  }
-}
-export const officialContactSource = { url: "https://gharpayy.com/", retrievedAt };
+
 export const monthlyPgBands = [
   { name: "BASIC", min: 7000, max: 11000 },
   { name: "CLASSICS", min: 12000, max: 17000 },
   { name: "PRIVE", min: 17000, max: 26000 },
   { name: "LUXE MAX", min: 25000, max: 45000 },
 ] as const;
+
 export const propertyTypes = ["All stays", "Private", "Shared"] as const;
+
 export const amenityOptions = [
   "WiFi",
   "Workspace",
@@ -45,6 +32,7 @@ export const amenityOptions = [
   "AC",
   "Power backup",
 ] as const;
+
 export const localityGuide = [
   { name: "Koramangala", landmarks: ["Forum Mall", "Christ University", "Jyoti Nivas"] },
   { name: "Bellandur", landmarks: ["RMZ Ecoworld", "Embassy Tech", "ORR"] },
@@ -58,7 +46,9 @@ export const localityGuide = [
   { name: "YPR", landmarks: ["Yeshwanthpur", "Peenya", "Rajajinagar"] },
   { name: "Electronic City", landmarks: ["Infosys", "Wipro", "TCS", "Biocon"] },
 ].map((item) => ({ ...item, sourceUrl: "https://gharpayy.com/", retrievedAt }));
+
 export const localities = localityGuide.map((item) => item.name);
+
 export const destinations = [
   ...localities.map((name) => ({ name, locality: name, kind: "Locality" })),
   ...localityGuide.flatMap((item) =>
@@ -70,6 +60,7 @@ export const destinations = [
   ),
   { name: "Manyata Tech Park", locality: "Manyata", kind: "Office hub" },
 ].filter((item, index, all) => all.findIndex((other) => other.name === item.name) === index);
+
 export interface Stay {
   id: string;
   name: string;
@@ -84,6 +75,7 @@ export interface Stay {
   publishedFacts?: readonly string[];
   images: readonly { url: string; sourceUrl: string; matchedHeading: string; verifiedAt: string }[];
 }
+
 // Locality discovery rows carry no photographs of their own: a specific property,
 // room and matching photographs still have to be confirmed with Gharpayy directly.
 const localityRows: Stay[] = localityGuide.map((item) => ({
@@ -98,7 +90,9 @@ const localityRows: Stay[] = localityGuide.map((item) => ({
   roomOptions: [],
   images: [],
 }));
+
 export const inventory: Stay[] = [...propertyCatalogue, ...localityRows];
+
 export interface SearchValues {
   q: string;
   from: string;
@@ -120,6 +114,7 @@ export interface SearchValues {
   accommodation: string;
   segment: string;
 }
+
 export const searchDefaults: SearchValues = {
   q: "",
   from: "",
@@ -141,16 +136,15 @@ export const searchDefaults: SearchValues = {
   accommodation: "",
   segment: "",
 };
+
 export function minimumNightsFor(search: Pick<SearchValues, "programme">) {
   return stayConfig.minimumNights;
 }
+
 export function clampNights(count: number) {
   return Math.min(stayConfig.maximumNights, Math.max(stayConfig.minimumNights, Math.round(count)));
 }
-export function addNights(from: string, count: number) {
-  const start = parseISO(from);
-  return isValid(start) && Number.isInteger(count) ? iso(addDays(start, count)) : "";
-}
+
 export function validateSearch(raw: Record<string, unknown>): SearchValues {
   const s = (k: string, d = "") => (typeof raw[k] === "string" ? (raw[k] as string) : d);
   const n = (k: string, d: number) => (Number.isFinite(Number(raw[k])) ? Number(raw[k]) : d);
@@ -174,40 +168,18 @@ export function validateSearch(raw: Record<string, unknown>): SearchValues {
     segment: s("segment").slice(0, 30),
   };
 }
+
 export const money = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
-export const iso = (d: Date) => format(d, "yyyy-MM-dd");
-export function nights(from: string, to: string) {
-  const a = parseISO(from),
-    b = parseISO(to);
-  return isValid(a) && isValid(b) ? differenceInCalendarDays(b, a) : 0;
-}
-export function dateError(
-  from: string,
-  to: string,
-  minimum: number = stayConfig.minimumNights,
-  today = iso(new Date()),
-) {
-  if (!from && !to) return "Choose a check-in date.";
-  if (!from || !to) return "Choose both check-in and check-out dates.";
-  const a = parseISO(from),
-    b = parseISO(to);
-  if (!isValid(a) || !isValid(b) || iso(a) !== from || iso(b) !== to) return "Enter valid dates.";
-  if (a < startOfDay(parseISO(today))) return "Check-in cannot be in the past.";
-  if (b <= a) return "Check-out must be after check-in.";
-  const count = nights(from, to);
-  if (count < minimum)
-    return `Extended stays start at ${minimum} nights. Add ${minimum - count} more nights.`;
-  if (count > stayConfig.maximumNights)
-    return `Extended stays run to ${stayConfig.maximumNights} nights. ${count} nights is too long.`;
-  return "";
-}
+
 // No public source confirms date-level availability or an exact xplore quote.
 export function availabilityFor(_stay: Stay) {
   return "on-request" as const;
 }
+
 export function quoteFor(_stay: Stay, _count: number) {
   return { total: null, deposit: null, status: "on-request" as const };
 }
+
 export function filterStays(search: SearchValues) {
   if ((search.from || search.to) && dateError(search.from, search.to, minimumNightsFor(search)))
     return [];
@@ -227,6 +199,7 @@ export function filterStays(search: SearchValues) {
   );
   return search.sort === "name" ? result.sort((a, b) => a.name.localeCompare(b.name)) : result;
 }
+
 export interface DemoTrip {
   room?: string;
   budget?: string;
@@ -242,6 +215,7 @@ export interface DemoTrip {
   funding?: string;
   allowance?: number;
 }
+
 export function createDraft(
   stayId: string,
   search: SearchValues,
@@ -264,6 +238,7 @@ export function createDraft(
     ...(allowance !== undefined ? { allowance } : {}),
   };
 }
+
 export interface WhatsAppFields {
   property?: string;
   area?: string;
@@ -281,6 +256,7 @@ export interface WhatsAppFields {
   request?: string;
   propertyLink?: string;
 }
+
 export function buildWhatsAppUrl(fields: WhatsAppFields = {}) {
   const lines = ["Hi Gharpayy! I’m interested in an xplore stay.", "", "STAY REQUEST"];
   const add = (label: string, value: string | number | undefined) => {
@@ -312,6 +288,7 @@ export function buildWhatsAppUrl(fields: WhatsAppFields = {}) {
   lines.push("Please confirm availability and the complete stay price.");
   return `${officialContactUrl}${encodeURIComponent(lines.join("\n"))}`;
 }
+
 export function requestError(stay: Stay, search: SearchValues, today = iso(new Date())) {
   const dates = dateError(search.from, search.to, stayConfig.minimumNights, today);
   if (dates) return dates;
@@ -333,6 +310,7 @@ export function requestError(stay: Stay, search: SearchValues, today = iso(new D
   if (budget) return budget;
   return "";
 }
+
 export function contactLink(
   stay: Stay | undefined,
   search?: SearchValues,
@@ -348,6 +326,7 @@ export function contactLink(
     ...(allowance !== undefined ? { budget: allowance } : {}),
   });
 }
+
 export function stayWhatsAppFields(
   stay: Stay | undefined,
   search?: SearchValues,

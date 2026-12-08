@@ -1,8 +1,8 @@
+import { applyAction } from "@/features/admin/domain/model";
+import { emptyWorkspace } from "@/features/admin/domain/workspace-schema";
+import { AdminProvider, adminStorageKey, useAdmin } from "@/features/admin/state/admin-state";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { applyAction, emptyWorkspace, today } from "@/features/admin/model";
-import { addNights } from "@/features/explore/inventory";
-import { AdminProvider, adminStorageKey, useAdmin } from "@/features/admin/state";
 describe("isolated training persistence", () => {
   beforeEach(() => localStorage.clear());
   it("persists CRUD across remount and does not touch customer storage", async () => {
