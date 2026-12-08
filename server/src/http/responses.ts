@@ -6,6 +6,7 @@ const errors = {
   INVALID_BODY: [400, "Invalid request body."],
   BODY_TOO_LARGE: [413, "Request body is too large."],
   UNSUPPORTED_MEDIA_TYPE: [415, "Unsupported request media type or encoding."],
+  SERVICE_UNAVAILABLE: [503, "Database is unavailable."],
   INTERNAL_ERROR: [500, "An unexpected error occurred."],
 } as const;
 

@@ -66,6 +66,8 @@ The development server defaults to `http://127.0.0.1:4000`. `GET /api/v1/health`
 
 From `server/`, use `npm run type-check` and `npm test` to verify the API. Use `npm run build` followed by `npm start` to run the compiled server. JSON request bodies are limited to 100 KiB.
 
-MongoDB Atlas integration is a later phase. The API foundation has no database dependency. Keep local training records separate from production data and follow [database governance](docs/database/DATABASE_RULES.md).
+Set both `MONGODB_URI` and `MONGODB_DB_NAME` in the local `server/.env` when development Atlas configuration is available. `GET /api/v1/health/ready` returns HTTP 200 after a successful database probe and HTTP 503 when the database is unconfigured or unavailable. Liveness remains available separately. Restart the API after updating database configuration or correcting an initial connection failure.
+
+The server validates the [canonical schema manifest](docs/database/schema-manifest.json) before listening. Keep that file at its repository path when packaging the server. The current baseline authorizes neither schema registration nor provisioning. Follow [database governance](docs/database/DATABASE_RULES.md).
 
 The frontend is connected to [Lovable](https://lovable.dev/projects/a089512d-1ddf-43cd-a0a2-5bea92218334). Use the connected editor for Lovable-managed resources and preserve published Git history.

@@ -1,12 +1,24 @@
 import { Router } from "express";
-import { sendData } from "../http/responses.ts";
+import { sendData, sendError } from "../http/responses.ts";
 
-export const apiRoutes = Router();
+export function createHealthRouter(isDatabaseReady: () => boolean | Promise<boolean>) {
+  const router = Router();
 
-apiRoutes.get("/health", (_req, res) => {
-  sendData(res, { status: "ok" });
-});
+  router.get("/health", (_req, res) => {
+    sendData(res, { status: "ok" });
+  });
 
-apiRoutes.options("/health", (_req, res) => {
-  res.status(204).end();
-});
+  router.get("/health/ready", async (_req, res) => {
+    if (!(await isDatabaseReady())) {
+      sendError(res, "SERVICE_UNAVAILABLE");
+      return;
+    }
+    sendData(res, { status: "ready" });
+  });
+
+  router.options(["/health", "/health/ready"], (_req, res) => {
+    res.status(204).end();
+  });
+
+  return router;
+}

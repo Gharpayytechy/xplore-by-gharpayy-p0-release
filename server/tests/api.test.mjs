@@ -9,7 +9,14 @@ import { requestContext } from "../dist/middleware/request-context.js";
 
 const allowed = "http://localhost:8080";
 const logs = [];
-const server = createServer(createApp(readConfig({}).allowedOrigins, (line) => logs.push(line)));
+let ready = false;
+const server = createServer(
+  createApp(
+    readConfig({}).allowedOrigins,
+    (line) => logs.push(line),
+    () => ready,
+  ),
+);
 let base;
 
 async function listen(server) {
@@ -48,6 +55,32 @@ test("the health endpoint reports only API liveness and returns a server-generat
   const next = await fetch(`${base}/api/v1/health`);
   assert.notEqual(next.headers.get("X-Request-Id"), requestId);
   await next.body.cancel();
+});
+
+test("readiness tracks the database while liveness remains independent", async () => {
+  const path = `${base}/api/v1/health/ready`;
+  const unavailable = await fetch(path);
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(await unavailable.json(), {
+    error: { code: "SERVICE_UNAVAILABLE", message: "Database is unavailable." },
+    requestId: unavailable.headers.get("X-Request-Id"),
+  });
+
+  const live = await fetch(`${base}/api/v1/health`);
+  assert.equal(live.status, 200);
+  await live.body.cancel();
+
+  ready = true;
+  try {
+    const response = await fetch(path);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      data: { status: "ready" },
+      requestId: response.headers.get("X-Request-Id"),
+    });
+  } finally {
+    ready = false;
+  }
 });
 
 test("unknown routes return a standard 404 and logs omit request-controlled secrets", async () => {
