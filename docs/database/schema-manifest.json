@@ -1,0 +1,4496 @@
+{
+  "manifestVersion": 1,
+  "baselineCommit": "89a3193",
+  "database": "MongoDB Atlas",
+  "status": "architecture-baseline-only",
+  "provisioningAuthorized": false,
+  "schemaStatus": "proposed-pending-approval",
+  "sources": [
+    "Latest database requirements audit (conversation)",
+    "Existing business functionality audit (conversation)",
+    "Phase 1 collection and role baseline (conversation)"
+  ],
+  "roles": [
+    "Customer",
+    "Property Owner",
+    "Super Admin",
+    "Operator",
+    "Manager",
+    "Reviewer"
+  ],
+  "portals": {
+    "External": {
+      "roles": [
+        "Customer",
+        "Property Owner"
+      ],
+      "ui": "separate external login UI",
+      "collections": [
+        "users",
+        "sessions"
+      ]
+    },
+    "Company": {
+      "roles": [
+        "Super Admin",
+        "Operator",
+        "Manager",
+        "Reviewer"
+      ],
+      "ui": "separate company login UI",
+      "collections": [
+        "users",
+        "sessions"
+      ]
+    }
+  },
+  "superAdminManagedRoles": [
+    "Property Owner",
+    "Operator",
+    "Manager",
+    "Reviewer"
+  ],
+  "superAdminAccountActions": [
+    "create",
+    "assignRole",
+    "issueTemporaryPassword",
+    "resetPassword",
+    "activate",
+    "deactivate"
+  ],
+  "persistencePolicy": {
+    "strict": "throw",
+    "autoCreate": false,
+    "autoIndex": false,
+    "versionKey": false,
+    "embeddedId": false,
+    "optionalDefaults": "Omit optional fields when default is null; null here means no default, not BSON null."
+  },
+  "pendingDecisions": {
+    "identity": "Approve login identifier and verification, one-role account policy, cross-portal identity and initial Super Admin bootstrap.",
+    "registration": "Approve Customer registration, recovery, profile persistence, historical enquiry linking and private customer access.",
+    "permissions": "Approve the complete six-role permission matrix, staff scopes, grant authority and financial separation of duties.",
+    "credentials": "Approve temporary-password delivery, expiry, reset and restricted first-login flow, session deadlines, MFA and CSRF deployment policy.",
+    "portals": "Approve route locations, origin/cookie topology and access controls for the two required portal UIs.",
+    "ownership": "Approve co-owners, grant/revoke authority, readiness prerequisites and what owners may see or edit.",
+    "publication": "Approve catalogue publishing authority, provenance review and transition from static sourced data.",
+    "stock": "Approve the room/bed overlap and physical stock policy, capacity limits and reservation count reconciliation.",
+    "extensions": "Approve rules for already-started extensions, new approved quotes, cancellation release and early checkout.",
+    "finance": "Approve issuer verification, tax and rounding rules, amounts, numbering, refund source, deposit handling and financial approval policy.",
+    "intake": "Approve explicit enquiry/campaign intake, notice/consent, allowed private fields and attribution.",
+    "dedupe": "Approve channel-specific dedupe identity and retry window. Never dedupe solely by alias.",
+    "retention": "Approve personal data handling, visibility, retention, archival/anonymization, audit storage and exports.",
+    "limits": "Approve exact production payload/array bounds, supported limits and operational configuration defaults.",
+    "sync": "Approve whether saved properties, comparisons, profiles or unsent plans ever synchronize. They stay local in the audited checkout."
+  },
+  "embeddedShapes": {
+    "Issuer": {
+      "entity": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": true,
+        "default": null,
+        "validation": "Bounded legal entity label subject to approved issuer rules.",
+        "purpose": "Issuer display name.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "gstin": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": "conditional",
+        "default": null,
+        "validation": "Required as dictated by approved issuer rules; bounded and restricted.",
+        "purpose": "Issuer details.",
+        "source": "src/features/finance/domain/finance-schema.ts",
+        "sensitive": true
+      },
+      "address": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": "conditional",
+        "default": null,
+        "validation": "Required as dictated by approved issuer rules; bounded and restricted.",
+        "purpose": "Issuer details.",
+        "source": "src/features/finance/domain/finance-schema.ts",
+        "sensitive": true
+      },
+      "verified": {
+        "bsonType": "bool",
+        "mongooseType": "Boolean",
+        "required": true,
+        "default": false,
+        "validation": "Explicit authorized verification.",
+        "purpose": "Issuer verification.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      }
+    },
+    "OfferSnapshot": {
+      "alias": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": true,
+        "default": null,
+        "validation": "Bounded historical display values.",
+        "purpose": "Historical guest and property context.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "propertyPublicId": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": true,
+        "default": null,
+        "validation": "Bounded historical display values.",
+        "purpose": "Historical guest and property context.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "propertyName": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": true,
+        "default": null,
+        "validation": "Bounded historical display values.",
+        "purpose": "Historical guest and property context.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "zone": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": true,
+        "default": null,
+        "validation": "Bounded historical display values.",
+        "purpose": "Historical guest and property context.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "roomLabel": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": true,
+        "default": null,
+        "validation": "Bounded historical display values.",
+        "purpose": "Historical guest and property context.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "guests": {
+        "bsonType": "int",
+        "mongooseType": "Schema.Types.Int32",
+        "required": true,
+        "default": null,
+        "validation": "Positive whole number.",
+        "purpose": "Quoted guest count.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "basis": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": true,
+        "default": null,
+        "validation": "Allowed values listed in enum.",
+        "purpose": "Pricing basis.",
+        "source": "src/features/finance/domain/finance-schema.ts",
+        "enum": [
+          "Nightly",
+          "Package",
+          "Custom"
+        ]
+      },
+      "appliedRates": {
+        "bsonType": "array",
+        "mongooseType": "[Schema]",
+        "required": true,
+        "default": [],
+        "validation": "Bounded segments covering the offer as applicable; empty only in eligible drafts.",
+        "purpose": "Historical applied pricing.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "appliedRates[].rateRuleId": {
+        "bsonType": "objectId",
+        "mongooseType": "Schema.Types.ObjectId",
+        "required": true,
+        "default": null,
+        "validation": "Historical source rule reference.",
+        "purpose": "Applied rule lineage.",
+        "source": "src/features/finance/domain/pricing.ts"
+      },
+      "appliedRates[].from": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": true,
+        "default": null,
+        "validation": "Strict Gregorian YYYY-MM-DD. Ordered inclusive start and exclusive end.",
+        "purpose": "Covered segment.",
+        "source": "src/features/finance/domain/pricing.ts"
+      },
+      "appliedRates[].to": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": true,
+        "default": null,
+        "validation": "Strict Gregorian YYYY-MM-DD. Ordered inclusive start and exclusive end.",
+        "purpose": "Covered segment.",
+        "source": "src/features/finance/domain/pricing.ts"
+      },
+      "appliedRates[].kind": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": true,
+        "default": null,
+        "validation": "Allowed values listed in enum.",
+        "purpose": "Historical rate classification.",
+        "source": "src/features/finance/domain/finance-schema.ts",
+        "enum": [
+          "Base",
+          "Weekday",
+          "Weekend",
+          "Seasonal"
+        ]
+      },
+      "appliedRates[].amountPaise": {
+        "bsonType": "long",
+        "mongooseType": "Schema.Types.BigInt",
+        "required": true,
+        "default": null,
+        "validation": "Nonnegative integer paise within the approved safe range. Server resolved.",
+        "purpose": "Historical rate amount.",
+        "source": "src/features/finance/domain/pricing.ts"
+      },
+      "appliedRates[].packageNights": {
+        "bsonType": "int",
+        "mongooseType": "Schema.Types.Int32",
+        "required": false,
+        "default": null,
+        "validation": "One of 5, 7, 14, 21, 28 when package applies.",
+        "purpose": "Package duration.",
+        "source": "src/features/finance/domain/pricing.ts"
+      },
+      "appliedRates[].source": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": true,
+        "default": null,
+        "validation": "Bounded source note.",
+        "purpose": "Price provenance.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "lines": {
+        "bsonType": "array",
+        "mongooseType": "[Schema]",
+        "required": true,
+        "default": [],
+        "validation": "Bounded; empty only while draft and eligible.",
+        "purpose": "Itemized priced charges.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "lines[].lineId": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": true,
+        "default": null,
+        "validation": "Bounded; line ID unique within document.",
+        "purpose": "Line identity and display.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "lines[].label": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": true,
+        "default": null,
+        "validation": "Bounded; line ID unique within document.",
+        "purpose": "Line identity and display.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "lines[].quantity": {
+        "bsonType": "int",
+        "mongooseType": "Schema.Types.Int32",
+        "required": true,
+        "default": null,
+        "validation": "Positive whole number.",
+        "purpose": "Line quantity.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "lines[].unitPaise": {
+        "bsonType": "long",
+        "mongooseType": "Schema.Types.BigInt",
+        "required": true,
+        "default": null,
+        "validation": "Nonnegative integer paise within the approved safe range. Validated amount.",
+        "purpose": "Unit price.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "lines[].taxBps": {
+        "bsonType": "int",
+        "mongooseType": "Schema.Types.Int32",
+        "required": true,
+        "default": 0,
+        "validation": "0 through 10000; no implicit tax.",
+        "purpose": "Tax basis points.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "lines[].taxInclusive": {
+        "bsonType": "bool",
+        "mongooseType": "Boolean",
+        "required": true,
+        "default": false,
+        "validation": "Explicit tax basis.",
+        "purpose": "Inclusive tax marker.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "discountPaise": {
+        "bsonType": "long",
+        "mongooseType": "Schema.Types.BigInt",
+        "required": true,
+        "default": 0,
+        "validation": "Nonnegative integer paise within the approved safe range. Separate amounts; discount excludes deposit and token cannot exceed total.",
+        "purpose": "Offer inputs.",
+        "source": "src/features/finance/domain/money.ts"
+      },
+      "depositPaise": {
+        "bsonType": "long",
+        "mongooseType": "Schema.Types.BigInt",
+        "required": true,
+        "default": 0,
+        "validation": "Nonnegative integer paise within the approved safe range. Separate amounts; discount excludes deposit and token cannot exceed total.",
+        "purpose": "Offer inputs.",
+        "source": "src/features/finance/domain/money.ts"
+      },
+      "tokenPaise": {
+        "bsonType": "long",
+        "mongooseType": "Schema.Types.BigInt",
+        "required": true,
+        "default": 0,
+        "validation": "Nonnegative integer paise within the approved safe range. Separate amounts; discount excludes deposit and token cannot exceed total.",
+        "purpose": "Offer inputs.",
+        "source": "src/features/finance/domain/money.ts"
+      },
+      "netPaise": {
+        "bsonType": "long",
+        "mongooseType": "Schema.Types.BigInt",
+        "required": true,
+        "default": null,
+        "validation": "Nonnegative integer paise within the approved safe range. Server computed with approved rounding; balance is as priced.",
+        "purpose": "Frozen arithmetic.",
+        "source": "src/features/finance/domain/money.ts"
+      },
+      "taxPaise": {
+        "bsonType": "long",
+        "mongooseType": "Schema.Types.BigInt",
+        "required": true,
+        "default": null,
+        "validation": "Nonnegative integer paise within the approved safe range. Server computed with approved rounding; balance is as priced.",
+        "purpose": "Frozen arithmetic.",
+        "source": "src/features/finance/domain/money.ts"
+      },
+      "chargesPaise": {
+        "bsonType": "long",
+        "mongooseType": "Schema.Types.BigInt",
+        "required": true,
+        "default": null,
+        "validation": "Nonnegative integer paise within the approved safe range. Server computed with approved rounding; balance is as priced.",
+        "purpose": "Frozen arithmetic.",
+        "source": "src/features/finance/domain/money.ts"
+      },
+      "totalPaise": {
+        "bsonType": "long",
+        "mongooseType": "Schema.Types.BigInt",
+        "required": true,
+        "default": null,
+        "validation": "Nonnegative integer paise within the approved safe range. Server computed with approved rounding; balance is as priced.",
+        "purpose": "Frozen arithmetic.",
+        "source": "src/features/finance/domain/money.ts"
+      },
+      "balancePaise": {
+        "bsonType": "long",
+        "mongooseType": "Schema.Types.BigInt",
+        "required": true,
+        "default": null,
+        "validation": "Nonnegative integer paise within the approved safe range. Server computed with approved rounding; balance is as priced.",
+        "purpose": "Frozen arithmetic.",
+        "source": "src/features/finance/domain/money.ts"
+      },
+      "terms": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": true,
+        "default": null,
+        "validation": "Bounded written condition.",
+        "purpose": "Applicable offer terms.",
+        "source": "src/features/finance/domain/finance-schema.ts"
+      },
+      "cancellationTerms": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": "conditional",
+        "default": null,
+        "validation": "Bounded; custom reason for Custom; payment text only after verification; preserve applicable terms.",
+        "purpose": "Written terms and approval evidence.",
+        "source": "src/features/finance/domain/finance-model.ts"
+      },
+      "extensionTerms": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": "conditional",
+        "default": null,
+        "validation": "Bounded; custom reason for Custom; payment text only after verification; preserve applicable terms.",
+        "purpose": "Written terms and approval evidence.",
+        "source": "src/features/finance/domain/finance-model.ts"
+      },
+      "paymentInstruction": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": "conditional",
+        "default": null,
+        "validation": "Bounded; custom reason for Custom; payment text only after verification; preserve applicable terms.",
+        "purpose": "Written terms and approval evidence.",
+        "source": "src/features/finance/domain/finance-model.ts"
+      },
+      "customReason": {
+        "bsonType": "string",
+        "mongooseType": "String",
+        "required": "conditional",
+        "default": null,
+        "validation": "Bounded; custom reason for Custom; payment text only after verification; preserve applicable terms.",
+        "purpose": "Written terms and approval evidence.",
+        "source": "src/features/finance/domain/finance-model.ts"
+      },
+      "customApproved": {
+        "bsonType": "bool",
+        "mongooseType": "Boolean",
+        "required": true,
+        "default": false,
+        "validation": "Explicit authorized custom approval.",
+        "purpose": "Custom pricing decision.",
+        "source": "src/features/finance/domain/finance-model.ts"
+      }
+    }
+  },
+  "collections": {
+    "users": {
+      "model": "User",
+      "status": "proposed",
+      "purpose": "Shared identity, staff assignments and account administration.",
+      "lifecycle": "Deactivate without deleting historical references. Role, credential and activation changes are audited.",
+      "pending": [
+        "identity",
+        "registration",
+        "permissions",
+        "credentials"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "updatedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Last mutation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; advance on accepted writes.",
+          "purpose": "Optimistic concurrency.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "email": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Normalize and bound email; unique if email is approved as login identifier.",
+          "purpose": "Login identifier.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "sensitive": true
+        },
+        "displayName": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Bounded label.",
+          "purpose": "Account and operator display.",
+          "source": "src/features/explore/state/local-profile.tsx"
+        },
+        "role": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Exactly the root roles enum; server assigned.",
+          "purpose": "Account role.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "enum": [
+            "Customer",
+            "Property Owner",
+            "Super Admin",
+            "Operator",
+            "Manager",
+            "Reviewer"
+          ]
+        },
+        "status": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "Pending",
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Account access state.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "enum": [
+            "Pending",
+            "Active",
+            "Inactive"
+          ]
+        },
+        "passwordHash": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Encoded Argon2id; required for usable credentials; exclude from DTOs.",
+          "purpose": "Password verifier.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "sensitive": true
+        },
+        "credentialState": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "Unset",
+          "validation": "Allowed values listed in enum. Only guarded credential transitions; ChangePending has no usable password hash.",
+          "purpose": "Credential lifecycle.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "enum": [
+            "Unset",
+            "Temporary",
+            "ChangePending",
+            "Permanent"
+          ]
+        },
+        "temporaryPasswordExpiresAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required for Temporary.",
+          "purpose": "Temporary credential expiry.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "passwordChangedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": false,
+          "default": null,
+          "validation": "Set when permanent password changes.",
+          "purpose": "Credential change instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "createdByUserId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": "conditional",
+          "default": null,
+          "validation": "Authorized provisioning actor where applicable.",
+          "purpose": "Account provisioning attribution.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        }
+      },
+      "relationships": [
+        {
+          "field": "createdByUserId",
+          "target": "users",
+          "cardinality": "many-to-one",
+          "required": "conditional",
+          "lifecycle": "Preserve provisioning actor on deactivation."
+        }
+      ],
+      "indexes": [
+        {
+          "name": "email_unique",
+          "keys": {
+            "email": 1
+          },
+          "unique": true,
+          "purpose": "Normalized login lookup."
+        },
+        {
+          "name": "role_status",
+          "keys": {
+            "role": 1,
+            "status": 1,
+            "_id": 1
+          },
+          "unique": false,
+          "purpose": "Staff roster and status filter."
+        }
+      ]
+    },
+    "sessions": {
+      "model": "Session",
+      "status": "proposed",
+      "purpose": "Revocable sessions for both login portals.",
+      "lifecycle": "Reject expired or revoked sessions immediately; TTL asynchronously removes expired rows.",
+      "pending": [
+        "credentials",
+        "portals"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "updatedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Last mutation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; advance on accepted writes.",
+          "purpose": "Optimistic concurrency.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "userId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": null,
+          "validation": "Account must remain eligible.",
+          "purpose": "Session subject.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "tokenDigest": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Unique digest of high-entropy token; never store raw token.",
+          "purpose": "Session verifier.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true,
+          "sensitive": true
+        },
+        "portal": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Allowed values listed in enum. Must match server-selected portal and role.",
+          "purpose": "Portal boundary.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true,
+          "enum": [
+            "External",
+            "Company"
+          ]
+        },
+        "purpose": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Allowed values listed in enum. Restricted password-change sessions allow only approved credential operations.",
+          "purpose": "Session capability boundary.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true,
+          "enum": [
+            "Full",
+            "PasswordChange"
+          ]
+        },
+        "expiresAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "approved session policy",
+          "validation": "Idle expiry cannot exceed absolute expiry.",
+          "purpose": "Session deadlines.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "idleExpiresAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "approved session policy",
+          "validation": "Idle expiry cannot exceed absolute expiry.",
+          "purpose": "Session deadlines.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revokedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": false,
+          "default": null,
+          "validation": "Set on revocation.",
+          "purpose": "Immediate revocation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        }
+      },
+      "relationships": [
+        {
+          "field": "userId",
+          "target": "users",
+          "cardinality": "many-to-one",
+          "required": "required",
+          "lifecycle": "Revoke on account changes; expiry may remove sessions."
+        }
+      ],
+      "indexes": [
+        {
+          "name": "token_unique",
+          "keys": {
+            "tokenDigest": 1
+          },
+          "unique": true,
+          "purpose": "Session lookup."
+        },
+        {
+          "name": "user_revocation",
+          "keys": {
+            "userId": 1,
+            "revokedAt": 1
+          },
+          "unique": false,
+          "purpose": "Account-wide session revocation."
+        },
+        {
+          "name": "expires_ttl",
+          "keys": {
+            "expiresAt": 1
+          },
+          "unique": false,
+          "purpose": "Asynchronous cleanup; authorization checks deadlines itself.",
+          "expireAfterSeconds": 0
+        }
+      ]
+    },
+    "properties": {
+      "model": "Property",
+      "status": "proposed",
+      "purpose": "Single sourced catalogue and staff property record.",
+      "lifecycle": "Publish explicitly after review. Archive only when active dependencies permit; retain historical references.",
+      "pending": [
+        "publication",
+        "limits"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "updatedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Last mutation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; advance on accepted writes.",
+          "purpose": "Optimistic concurrency.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "archived": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": true,
+          "default": false,
+          "validation": "Server-managed archival; changes audited.",
+          "purpose": "Exclude from active views.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "publicId": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Unique stable slug; preserve sourced public IDs.",
+          "purpose": "Public listing identity.",
+          "source": "src/features/explore/data/catalogue.ts",
+          "immutable": true
+        },
+        "name": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Bounded verified labels; zone from approved configuration.",
+          "purpose": "Catalogue location and title.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "locality": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Bounded verified labels; zone from approved configuration.",
+          "purpose": "Catalogue location and title.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "zone": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Bounded verified labels; zone from approved configuration.",
+          "purpose": "Catalogue location and title.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "landmark": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded sourced guidance.",
+          "purpose": "Published location and tier.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "monthlyTier": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded sourced guidance.",
+          "purpose": "Published location and tier.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "roomOptions": {
+          "bsonType": "array",
+          "mongooseType": "[String]",
+          "required": true,
+          "default": [],
+          "validation": "Bounded distinct verified values.",
+          "purpose": "Public room labels and facts.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "publishedFacts": {
+          "bsonType": "array",
+          "mongooseType": "[String]",
+          "required": true,
+          "default": [],
+          "validation": "Bounded distinct verified values.",
+          "purpose": "Public room labels and facts.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "publishedStayMonths.min": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": "conditional",
+          "default": null,
+          "validation": "Both present if object supplied; positive and ordered.",
+          "purpose": "Published duration guidance.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "publishedStayMonths.max": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": "conditional",
+          "default": null,
+          "validation": "Both present if object supplied; positive and ordered.",
+          "purpose": "Published duration guidance.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "monthlyBand.minPaise": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": "conditional",
+          "default": null,
+          "validation": "Nonnegative integer paise within the approved safe range. Both present if object supplied; ordered.",
+          "purpose": "Published monthly guidance, not quote.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "monthlyBand.maxPaise": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": "conditional",
+          "default": null,
+          "validation": "Nonnegative integer paise within the approved safe range. Both present if object supplied; ordered.",
+          "purpose": "Published monthly guidance, not quote.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "amenityNotes": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded; expose only approved public facts.",
+          "purpose": "Property terms and notes.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "houseRules": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded; expose only approved public facts.",
+          "purpose": "Property terms and notes.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "policy": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded; expose only approved public facts.",
+          "purpose": "Property terms and notes.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "depositTerms": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded; expose only approved public facts.",
+          "purpose": "Property terms and notes.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "cancellationTerms": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded; expose only approved public facts.",
+          "purpose": "Property terms and notes.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "sourceUrl": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Trusted HTTPS source required on publication.",
+          "purpose": "Catalogue origin.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "retrievedOn": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Required on publication.",
+          "purpose": "Source retrieval date.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "photos": {
+          "bsonType": "array",
+          "mongooseType": "[Schema]",
+          "required": true,
+          "default": [],
+          "validation": "Bounded; property-owned distinct asset keys; no binary or base64.",
+          "purpose": "Property gallery.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "photos[].assetKey": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Bounded; verified property provenance; HTTPS source.",
+          "purpose": "Asset and provenance.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "photos[].alt": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Bounded; verified property provenance; HTTPS source.",
+          "purpose": "Asset and provenance.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "photos[].sourceUrl": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Bounded; verified property provenance; HTTPS source.",
+          "purpose": "Asset and provenance.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "photos[].matchedHeading": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Bounded; verified property provenance; HTTPS source.",
+          "purpose": "Asset and provenance.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "photos[].verifiedOn": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Valid verification date.",
+          "purpose": "Photo verification.",
+          "source": "src/features/explore/data/catalogue.ts"
+        },
+        "provenance": {
+          "bsonType": "array",
+          "mongooseType": "[Schema]",
+          "required": true,
+          "default": [],
+          "validation": "Bounded; one entry per approved field key.",
+          "purpose": "Field-level provenance.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "provenance[].field": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Allowlisted field and approved HTTPS source.",
+          "purpose": "Fact provenance.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "provenance[].sourceUrl": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Allowlisted field and approved HTTPS source.",
+          "purpose": "Fact provenance.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "provenance[].checkedOn": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Valid verification date.",
+          "purpose": "Review date.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "provenance[].note": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded review note.",
+          "purpose": "Fact context.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "state": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "Draft",
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Publication state.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "enum": [
+            "Draft",
+            "Review",
+            "Published"
+          ]
+        },
+        "publishedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required if published.",
+          "purpose": "Publication instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        }
+      },
+      "relationships": [],
+      "indexes": [
+        {
+          "name": "public_id_unique",
+          "keys": {
+            "publicId": 1
+          },
+          "unique": true,
+          "purpose": "Public stable slug lookup."
+        },
+        {
+          "name": "published_list",
+          "keys": {
+            "state": 1,
+            "archived": 1,
+            "locality": 1,
+            "name": 1,
+            "_id": 1
+          },
+          "unique": false,
+          "purpose": "Published catalogue locality and name list."
+        }
+      ]
+    },
+    "property_ownerships": {
+      "model": "PropertyOwnership",
+      "status": "proposed",
+      "purpose": "Property-scoped onboarding and explicit owner authorization.",
+      "lifecycle": "Archive onboarding or revoke access without erasing grant history. Regrant proposal uses a new record.",
+      "pending": [
+        "ownership",
+        "permissions",
+        "retention"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "updatedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Last mutation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; advance on accepted writes.",
+          "purpose": "Optimistic concurrency.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "archived": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": true,
+          "default": false,
+          "validation": "Server-managed archival; changes audited.",
+          "purpose": "Exclude from active views.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "propertyId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": null,
+          "validation": "Referenced eligible property.",
+          "purpose": "Property scope.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "immutable": true
+        },
+        "ownerUserId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required on Active; Property Owner role; once linked, replace via a new record.",
+          "purpose": "Account scope.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "onboardingAlias": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required before account link; bounded.",
+          "purpose": "Onboarding label.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "onboardingContact": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Minimum approved contact data; remove redundant copies per retention rules.",
+          "purpose": "Pre-link contact.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "sensitive": true
+        },
+        "onboardingStatus": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "New",
+          "validation": "Allowed values listed in enum. Ready requires all four checks and grants no access.",
+          "purpose": "Onboarding readiness.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "enum": [
+            "New",
+            "Review",
+            "Ready"
+          ]
+        },
+        "checks.agreement": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": true,
+          "default": false,
+          "validation": "Explicit checklist flags; no documents embedded.",
+          "purpose": "Onboarding checklist.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "checks.identity": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": true,
+          "default": false,
+          "validation": "Explicit checklist flags; no documents embedded.",
+          "purpose": "Onboarding checklist.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "checks.photos": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": true,
+          "default": false,
+          "validation": "Explicit checklist flags; no documents embedded.",
+          "purpose": "Onboarding checklist.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "checks.terms": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": true,
+          "default": false,
+          "validation": "Explicit checklist flags; no documents embedded.",
+          "purpose": "Onboarding checklist.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "accessStatus": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "None",
+          "validation": "Allowed values listed in enum. Active requires eligible owner, property and explicit grant.",
+          "purpose": "Authorization state.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "enum": [
+            "None",
+            "Active",
+            "Revoked"
+          ]
+        },
+        "grantedByUserId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required once granted; authorized actor.",
+          "purpose": "Grant attribution.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "grantedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required once granted.",
+          "purpose": "Grant instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "revokedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required if revoked.",
+          "purpose": "Revocation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        }
+      },
+      "relationships": [
+        {
+          "field": "propertyId",
+          "target": "properties",
+          "cardinality": "many-to-one",
+          "required": "required",
+          "lifecycle": "Archive or revoke without cascading deletion."
+        },
+        {
+          "field": "ownerUserId",
+          "target": "users",
+          "cardinality": "many-to-one",
+          "required": "conditional",
+          "lifecycle": "Must be Property Owner for a grant. Keep history after deactivation."
+        },
+        {
+          "field": "grantedByUserId",
+          "target": "users",
+          "cardinality": "many-to-one",
+          "required": "conditional",
+          "lifecycle": "Retain grant attribution."
+        }
+      ],
+      "indexes": [
+        {
+          "name": "property_onboarding",
+          "keys": {
+            "propertyId": 1,
+            "archived": 1,
+            "onboardingStatus": 1
+          },
+          "unique": false,
+          "purpose": "Property-scoped onboarding queue."
+        },
+        {
+          "name": "active_grant_unique",
+          "keys": {
+            "ownerUserId": 1,
+            "propertyId": 1
+          },
+          "unique": true,
+          "purpose": "One active grant per account/property pair.",
+          "partialFilterExpression": {
+            "accessStatus": "Active",
+            "archived": false,
+            "ownerUserId": {
+              "$exists": true
+            }
+          }
+        }
+      ]
+    },
+    "units": {
+      "model": "Unit",
+      "status": "proposed",
+      "purpose": "One room/bed stock identity and capacity pool per saleable unit.",
+      "lifecycle": "Prevent archival and structural changes that conflict with reservations.",
+      "pending": [
+        "stock",
+        "limits"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "updatedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Last mutation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; advance on accepted writes.",
+          "purpose": "Optimistic concurrency.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "archived": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": true,
+          "default": false,
+          "validation": "Server-managed archival; changes audited.",
+          "purpose": "Exclude from active views.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "propertyId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": null,
+          "validation": "Eligible property reference.",
+          "purpose": "Stock property.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "immutable": true
+        },
+        "code": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Stable unique code within property.",
+          "purpose": "Operational identifier.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "name": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Bounded label; room type matches property.",
+          "purpose": "Unit display.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "roomType": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Bounded label; room type matches property.",
+          "purpose": "Unit display.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "kind": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Stock classification.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "enum": [
+            "Room",
+            "Bed"
+          ]
+        },
+        "capacity": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": null,
+          "validation": "Positive whole number; training cap 50, production cap pending.",
+          "purpose": "Configured stock quantity.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "parentUnitId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": false,
+          "default": null,
+          "validation": "Room parent in same property; no cycles or simultaneous sale of overlapping physical stock under proposed initial policy.",
+          "purpose": "Optional room/bed structure.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "sellable": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": true,
+          "default": true,
+          "validation": "Subject to approved stock policy.",
+          "purpose": "Bookable unit flag.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        }
+      },
+      "relationships": [
+        {
+          "field": "propertyId",
+          "target": "properties",
+          "cardinality": "many-to-one",
+          "required": "required",
+          "lifecycle": "Block incompatible archival or changes while reservations exist."
+        },
+        {
+          "field": "parentUnitId",
+          "target": "units",
+          "cardinality": "many-to-one",
+          "required": "optional",
+          "lifecycle": "Same property and no cycles. Gate overlapping stock."
+        }
+      ],
+      "indexes": [
+        {
+          "name": "property_code_unique",
+          "keys": {
+            "propertyId": 1,
+            "code": 1
+          },
+          "unique": true,
+          "purpose": "Stable unit identifier within property."
+        },
+        {
+          "name": "property_rooms",
+          "keys": {
+            "propertyId": 1,
+            "archived": 1,
+            "roomType": 1
+          },
+          "unique": false,
+          "purpose": "Property inventory lookup."
+        },
+        {
+          "name": "parent_unit",
+          "keys": {
+            "parentUnitId": 1
+          },
+          "unique": false,
+          "purpose": "Physical grouping review."
+        }
+      ]
+    },
+    "availability": {
+      "model": "AvailabilityCell",
+      "status": "proposed",
+      "purpose": "One guarded inventory record per unit and occupied day.",
+      "lifecycle": "Missing date means Unknown. Prevent changes that invalidate reserved stock; retention pending.",
+      "pending": [
+        "stock",
+        "retention"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "updatedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Last mutation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; advance on accepted writes.",
+          "purpose": "Optimistic concurrency.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "unitId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": null,
+          "validation": "Eligible sellable unit.",
+          "purpose": "Inventory scope.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "immutable": true
+        },
+        "day": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Unique with unitId.",
+          "purpose": "Inventory date.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "immutable": true
+        },
+        "state": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "Unknown",
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Inventory certainty.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "enum": [
+            "Unknown",
+            "Confirmed",
+            "Blocked"
+          ]
+        },
+        "capacity": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 0,
+          "validation": "0 <= reservedCount <= capacity <= unit capacity; Unknown and Blocked have zero counts; guard writes transactionally.",
+          "purpose": "Confirmed and reserved quantities.",
+          "source": "src/features/admin/domain/availability.ts"
+        },
+        "reservedCount": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 0,
+          "validation": "0 <= reservedCount <= capacity <= unit capacity; Unknown and Blocked have zero counts; guard writes transactionally.",
+          "purpose": "Confirmed and reserved quantities.",
+          "source": "src/features/admin/domain/availability.ts"
+        },
+        "reason": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required for Blocked; bounded.",
+          "purpose": "Inventory adjustment context.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        }
+      },
+      "relationships": [
+        {
+          "field": "unitId",
+          "target": "units",
+          "cardinality": "many-to-one",
+          "required": "required",
+          "lifecycle": "Retain or expire only under approved history policy."
+        }
+      ],
+      "indexes": [
+        {
+          "name": "unit_day_unique",
+          "keys": {
+            "unitId": 1,
+            "day": 1
+          },
+          "unique": true,
+          "purpose": "Date window and reservation guard."
+        }
+      ]
+    },
+    "enquiries": {
+      "model": "Enquiry",
+      "status": "proposed",
+      "purpose": "Unified pipeline for explicit customer, staff, owner and campaign intent.",
+      "lifecycle": "Typed transitions; archive without orphaning downstream records. Do not infer WhatsApp delivery.",
+      "pending": [
+        "intake",
+        "dedupe",
+        "retention",
+        "limits",
+        "registration"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "updatedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Last mutation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; advance on accepted writes.",
+          "purpose": "Optimistic concurrency.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "archived": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": true,
+          "default": false,
+          "validation": "Server-managed archival; changes audited.",
+          "purpose": "Exclude from active views.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "kind": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "Stay",
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Request intent.",
+          "source": "src/features/explore/domain/inventory.ts",
+          "enum": [
+            "Stay",
+            "VirtualTour",
+            "InPersonTour",
+            "Corporate",
+            "Relocation",
+            "Owner"
+          ]
+        },
+        "channel": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Capture channel.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "enum": [
+            "Staff",
+            "WhatsAppManual",
+            "Web"
+          ]
+        },
+        "campaign": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Campaign attribution.",
+          "source": "src/features/stay-request/domain/requirement.ts",
+          "enum": [
+            "StayRequest",
+            "Quick",
+            "Concierge",
+            "Guild",
+            "Lifestyle"
+          ]
+        },
+        "alias": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Bounded customer label or issued reference.",
+          "purpose": "Pipeline display.",
+          "source": "src/features/admin/domain/enquiry.ts",
+          "sensitive": true
+        },
+        "dedupeKey": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Set only for approved identity/channel and exact tuple; never enforce global uniqueness by name alone.",
+          "purpose": "Qualified duplicate guard.",
+          "source": "src/features/admin/domain/enquiry.ts",
+          "sensitive": true
+        },
+        "customerUserId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": false,
+          "default": null,
+          "validation": "Verified session or approved linking; freeze once downstream private records exist except approved correction.",
+          "purpose": "Customer data ownership.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "assigneeId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": false,
+          "default": null,
+          "validation": "Eligible active company user.",
+          "purpose": "Staff assignment.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "propertyId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": false,
+          "default": null,
+          "validation": "Eligible property when required for qualification.",
+          "purpose": "Requested property.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "stage": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "New",
+          "validation": "Allowed values listed in enum. Server-enforced transitions.",
+          "purpose": "Pipeline stage.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "enum": [
+            "New",
+            "Qualified",
+            "Quote",
+            "Follow-up",
+            "Confirmed",
+            "Checked-in",
+            "Checked-out",
+            "Lost"
+          ]
+        },
+        "reason": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required where transition demands reason; bounded.",
+          "purpose": "Transition context.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "contact.name": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded name; normalized phone; consent-bound with restricted projection.",
+          "purpose": "Minimal approved contact.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "sensitive": true
+        },
+        "contact.phoneE164": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded name; normalized phone; consent-bound with restricted projection.",
+          "purpose": "Minimal approved contact.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "sensitive": true
+        },
+        "consent.state": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "Unknown",
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Consent state.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "enum": [
+            "Unknown",
+            "Recorded",
+            "Declined"
+          ]
+        },
+        "consent.recordedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required on recorded consent.",
+          "purpose": "Consent evidence instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "consent.noticeVersion": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required on recorded consent.",
+          "purpose": "Consent notice evidence.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "preferences.area": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded approved text or allowlisted choice; private context redacted.",
+          "purpose": "Customer preferences.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.landmark": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded approved text or allowlisted choice; private context redacted.",
+          "purpose": "Customer preferences.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.roomType": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded approved text or allowlisted choice; private context redacted.",
+          "purpose": "Customer preferences.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.purpose": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded approved text or allowlisted choice; private context redacted.",
+          "purpose": "Customer preferences.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.segment": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded approved text or allowlisted choice; private context redacted.",
+          "purpose": "Customer preferences.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.category": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded approved text or allowlisted choice; private context redacted.",
+          "purpose": "Customer preferences.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.accommodation": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded approved text or allowlisted choice; private context redacted.",
+          "purpose": "Customer preferences.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.arrival": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded approved text or allowlisted choice; private context redacted.",
+          "purpose": "Customer preferences.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.scenario": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded approved text or allowlisted choice; private context redacted.",
+          "purpose": "Customer preferences.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.notes": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded approved text or allowlisted choice; private context redacted.",
+          "purpose": "Customer preferences.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.checkIn": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Ordered date pair when exact; 5–28 nights where applicable.",
+          "purpose": "Stay dates.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.checkOut": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Ordered date pair when exact; 5–28 nights where applicable.",
+          "purpose": "Stay dates.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.nights": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": false,
+          "default": null,
+          "validation": "Positive bounded integers; persist nights independently only when not derived from date pair.",
+          "purpose": "Requested quantities.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.guests": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": false,
+          "default": null,
+          "validation": "Positive bounded integers; persist nights independently only when not derived from date pair.",
+          "purpose": "Requested quantities.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.units": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": false,
+          "default": null,
+          "validation": "Positive bounded integers; persist nights independently only when not derived from date pair.",
+          "purpose": "Requested quantities.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.flexibleDates": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": false,
+          "default": null,
+          "validation": "Describe unknown or flexible dates explicitly.",
+          "purpose": "Date flexibility.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "preferences.budget.totalPaise": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": false,
+          "default": null,
+          "validation": "Nonnegative integer paise within the approved safe range. Legacy total INR converts to paise; daily amount and band mutually exclusive.",
+          "purpose": "Desired spend, not a quote.",
+          "source": "src/features/stay-request/domain/budget.ts"
+        },
+        "preferences.budget.dailyPaise": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": false,
+          "default": null,
+          "validation": "Nonnegative integer paise within the approved safe range. Legacy total INR converts to paise; daily amount and band mutually exclusive.",
+          "purpose": "Desired spend, not a quote.",
+          "source": "src/features/stay-request/domain/budget.ts"
+        },
+        "preferences.budget.band": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Approved band key.",
+          "purpose": "Daily budget band.",
+          "source": "src/features/stay-request/domain/budget.ts"
+        },
+        "preferences.budget.basis": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Daily budget basis.",
+          "source": "src/features/stay-request/domain/budget.ts",
+          "enum": [
+            "per-unit",
+            "group"
+          ]
+        },
+        "preferences.budget.flexible": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": false,
+          "default": null,
+          "validation": "Explicit preference.",
+          "purpose": "Budget flexibility.",
+          "source": "src/features/stay-request/domain/budget.ts"
+        },
+        "preferences.essentials": {
+          "bsonType": "array",
+          "mongooseType": "[String]",
+          "required": false,
+          "default": null,
+          "validation": "Bounded distinct allowlisted keys; must/nice disjoint.",
+          "purpose": "Amenity preferences.",
+          "source": "src/features/stay-request/domain/amenities.ts"
+        },
+        "preferences.amenities.must": {
+          "bsonType": "array",
+          "mongooseType": "[String]",
+          "required": false,
+          "default": null,
+          "validation": "Bounded distinct allowlisted keys; must/nice disjoint.",
+          "purpose": "Amenity preferences.",
+          "source": "src/features/stay-request/domain/amenities.ts"
+        },
+        "preferences.amenities.nice": {
+          "bsonType": "array",
+          "mongooseType": "[String]",
+          "required": false,
+          "default": null,
+          "validation": "Bounded distinct allowlisted keys; must/nice disjoint.",
+          "purpose": "Amenity preferences.",
+          "source": "src/features/stay-request/domain/amenities.ts"
+        },
+        "preferences.deposit.low": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": false,
+          "default": null,
+          "validation": "Preference only.",
+          "purpose": "Low-deposit intent.",
+          "source": "src/features/stay-request/domain/amenities.ts"
+        },
+        "preferences.deposit.maxPaise": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": false,
+          "default": null,
+          "validation": "Nonnegative integer paise within the approved safe range. Enforce approved preference cap.",
+          "purpose": "Preferred deposit ceiling.",
+          "source": "src/features/stay-request/domain/amenities.ts"
+        },
+        "preferences.meal": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Approved choice registries.",
+          "purpose": "Home preferences.",
+          "source": "src/features/stay-request/domain/amenities.ts"
+        },
+        "preferences.kitchen": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Approved choice registries.",
+          "purpose": "Home preferences.",
+          "source": "src/features/stay-request/domain/amenities.ts"
+        },
+        "preferences.laundry": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Approved choice registries.",
+          "purpose": "Home preferences.",
+          "source": "src/features/stay-request/domain/amenities.ts"
+        },
+        "attribution.utmSource": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded and sanitized; retention approval required.",
+          "purpose": "Campaign context.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "attribution.utmMedium": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded and sanitized; retention approval required.",
+          "purpose": "Campaign context.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "attribution.utmCampaign": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded and sanitized; retention approval required.",
+          "purpose": "Campaign context.",
+          "source": "src/features/stay-request/domain/requirement.ts"
+        },
+        "intakeKeyDigest": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Both present for public stored intake; same key/different payload conflicts.",
+          "purpose": "Idempotent public intake.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true,
+          "sensitive": true
+        },
+        "intakePayloadDigest": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Both present for public stored intake; same key/different payload conflicts.",
+          "purpose": "Idempotent public intake.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true,
+          "sensitive": true
+        }
+      },
+      "relationships": [
+        {
+          "field": "customerUserId",
+          "target": "users",
+          "cardinality": "many-to-one",
+          "required": "optional",
+          "lifecycle": "Verified customer ownership; never infer by matching profile data."
+        },
+        {
+          "field": "assigneeId",
+          "target": "users",
+          "cardinality": "many-to-one",
+          "required": "optional",
+          "lifecycle": "Eligible company account; preserve assignment history."
+        },
+        {
+          "field": "propertyId",
+          "target": "properties",
+          "cardinality": "many-to-one",
+          "required": "optional",
+          "lifecycle": "Required for property-specific qualification."
+        }
+      ],
+      "indexes": [
+        {
+          "name": "recent",
+          "keys": {
+            "createdAt": -1,
+            "_id": -1
+          },
+          "unique": false,
+          "purpose": "Stable pipeline pagination."
+        },
+        {
+          "name": "property_recent",
+          "keys": {
+            "propertyId": 1,
+            "createdAt": -1
+          },
+          "unique": false,
+          "purpose": "Property pipeline."
+        },
+        {
+          "name": "stage_assignee",
+          "keys": {
+            "stage": 1,
+            "assigneeId": 1,
+            "createdAt": -1
+          },
+          "unique": false,
+          "purpose": "Assigned or staged queue."
+        },
+        {
+          "name": "customer_recent",
+          "keys": {
+            "customerUserId": 1,
+            "createdAt": -1
+          },
+          "unique": false,
+          "purpose": "Authenticated customer-owned enquiries."
+        },
+        {
+          "name": "dedupe_unique",
+          "keys": {
+            "dedupeKey": 1
+          },
+          "unique": true,
+          "purpose": "Approved active business duplicate guard.",
+          "partialFilterExpression": {
+            "archived": false,
+            "dedupeKey": {
+              "$exists": true
+            }
+          }
+        },
+        {
+          "name": "intake_unique",
+          "keys": {
+            "intakeKeyDigest": 1
+          },
+          "unique": true,
+          "purpose": "Public submission idempotency when enabled.",
+          "partialFilterExpression": {
+            "intakeKeyDigest": {
+              "$exists": true
+            }
+          }
+        }
+      ]
+    },
+    "rate_rules": {
+      "model": "RateRule",
+      "status": "proposed",
+      "purpose": "Date-effective approved pricing revisions.",
+      "lifecycle": "Preserve prior values used by offers. Replace or archive overlapping same-kind revisions through guarded actions.",
+      "pending": [
+        "finance",
+        "permissions"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "updatedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Last mutation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; advance on accepted writes.",
+          "purpose": "Optimistic concurrency.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "archived": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": true,
+          "default": false,
+          "validation": "Server-managed archival; changes audited.",
+          "purpose": "Exclude from active views.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "unitId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": null,
+          "validation": "Eligible unit.",
+          "purpose": "Rate scope.",
+          "source": "src/features/finance/domain/finance-schema.ts",
+          "immutable": true
+        },
+        "from": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Ordered effective range; exclusive to and inclusive validUntil.",
+          "purpose": "Rate dates.",
+          "source": "src/features/finance/domain/pricing.ts"
+        },
+        "to": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Ordered effective range; exclusive to and inclusive validUntil.",
+          "purpose": "Rate dates.",
+          "source": "src/features/finance/domain/pricing.ts"
+        },
+        "validUntil": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Ordered effective range; exclusive to and inclusive validUntil.",
+          "purpose": "Rate dates.",
+          "source": "src/features/finance/domain/pricing.ts"
+        },
+        "kind": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Rate rule classification.",
+          "source": "src/features/finance/domain/finance-schema.ts",
+          "enum": [
+            "Base",
+            "Weekday",
+            "Weekend",
+            "Seasonal"
+          ]
+        },
+        "nightlyPaise": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": false,
+          "default": null,
+          "validation": "Nonnegative integer paise within the approved safe range. Approved usable rate when relevant.",
+          "purpose": "Nightly amount.",
+          "source": "src/features/finance/domain/finance-schema.ts"
+        },
+        "packages": {
+          "bsonType": "array",
+          "mongooseType": "[Schema]",
+          "required": true,
+          "default": [],
+          "validation": "Bounded distinct package nights; Base only.",
+          "purpose": "Package prices.",
+          "source": "src/features/finance/domain/pricing.ts"
+        },
+        "packages[].nights": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": null,
+          "validation": "One of 5, 7, 14, 21, 28.",
+          "purpose": "Package length.",
+          "source": "src/features/finance/domain/pricing.ts"
+        },
+        "packages[].amountPaise": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": true,
+          "default": 0,
+          "validation": "Nonnegative integer paise within the approved safe range. Validated components; freeze approved revision values.",
+          "purpose": "Price components.",
+          "source": "src/features/finance/domain/finance-schema.ts"
+        },
+        "depositPaise": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": true,
+          "default": 0,
+          "validation": "Nonnegative integer paise within the approved safe range. Validated components; freeze approved revision values.",
+          "purpose": "Price components.",
+          "source": "src/features/finance/domain/finance-schema.ts"
+        },
+        "maintenancePaise": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": true,
+          "default": 0,
+          "validation": "Nonnegative integer paise within the approved safe range. Validated components; freeze approved revision values.",
+          "purpose": "Price components.",
+          "source": "src/features/finance/domain/finance-schema.ts"
+        },
+        "foodPaise": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": true,
+          "default": 0,
+          "validation": "Nonnegative integer paise within the approved safe range. Validated components; freeze approved revision values.",
+          "purpose": "Price components.",
+          "source": "src/features/finance/domain/finance-schema.ts"
+        },
+        "feesPaise": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": true,
+          "default": 0,
+          "validation": "Nonnegative integer paise within the approved safe range. Validated components; freeze approved revision values.",
+          "purpose": "Price components.",
+          "source": "src/features/finance/domain/finance-schema.ts"
+        },
+        "maxDiscountPaise": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": true,
+          "default": 0,
+          "validation": "Nonnegative integer paise within the approved safe range. Validated components; freeze approved revision values.",
+          "purpose": "Price components.",
+          "source": "src/features/finance/domain/finance-schema.ts"
+        },
+        "source": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Bounded source evidence.",
+          "purpose": "Price provenance.",
+          "source": "src/features/finance/domain/finance-schema.ts"
+        },
+        "approvedBy": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": "conditional",
+          "default": null,
+          "validation": "Authorized actor paired with approval time.",
+          "purpose": "Rate approval.",
+          "source": "src/features/finance/domain/finance-model.ts"
+        },
+        "approvedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required when approved.",
+          "purpose": "Approval instant.",
+          "source": "src/features/finance/domain/finance-model.ts"
+        },
+        "replacesRateRuleId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": false,
+          "default": null,
+          "validation": "Same unit predecessor.",
+          "purpose": "Rate lineage.",
+          "source": "src/features/finance/domain/finance-model.ts",
+          "immutable": true
+        }
+      },
+      "relationships": [
+        {
+          "field": "unitId",
+          "target": "units",
+          "cardinality": "many-to-one",
+          "required": "required",
+          "lifecycle": "Keep historical source rules for applied snapshots."
+        },
+        {
+          "field": "approvedBy",
+          "target": "users",
+          "cardinality": "many-to-one",
+          "required": "conditional",
+          "lifecycle": "Preserve historical approver."
+        },
+        {
+          "field": "replacesRateRuleId",
+          "target": "rate_rules",
+          "cardinality": "many-to-one",
+          "required": "optional",
+          "lifecycle": "Same-unit predecessor; preserve history."
+        }
+      ],
+      "indexes": [
+        {
+          "name": "unit_kind_dates",
+          "keys": {
+            "unitId": 1,
+            "kind": 1,
+            "archived": 1,
+            "from": 1
+          },
+          "unique": false,
+          "purpose": "Coverage and overlap lookup."
+        },
+        {
+          "name": "replacement",
+          "keys": {
+            "replacesRateRuleId": 1
+          },
+          "unique": false,
+          "purpose": "Historical revision lineage."
+        }
+      ]
+    },
+    "quotes": {
+      "model": "Quote",
+      "status": "proposed",
+      "purpose": "Versioned approved offers and immutable pricing snapshots.",
+      "lifecycle": "Preserve historical offers. Compute Expired from expiresAt; a manually shared flag is not delivery.",
+      "pending": [
+        "finance",
+        "permissions"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "updatedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Last mutation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; advance on accepted writes.",
+          "purpose": "Optimistic concurrency.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "archived": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": true,
+          "default": false,
+          "validation": "Server-managed archival; changes audited.",
+          "purpose": "Exclude from active views.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "enquiryId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": null,
+          "validation": "Match eligible enquiry/property/stock.",
+          "purpose": "Offer references.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "immutable": true
+        },
+        "unitId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": null,
+          "validation": "Match eligible enquiry/property/stock.",
+          "purpose": "Offer references.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "immutable": true
+        },
+        "seriesNumber": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "allocated in transaction",
+          "validation": "Unique with version.",
+          "purpose": "Offer series.",
+          "source": "src/features/finance/domain/finance-model.ts",
+          "immutable": true
+        },
+        "version": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; subsequent revisions increment within series.",
+          "purpose": "Offer version.",
+          "source": "src/features/finance/domain/finance-model.ts",
+          "immutable": true
+        },
+        "previousQuoteId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": "conditional",
+          "default": null,
+          "validation": "Adjacent version in same series on revision.",
+          "purpose": "Offer lineage.",
+          "source": "src/features/finance/domain/finance-model.ts",
+          "immutable": true
+        },
+        "approvedBy": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": "conditional",
+          "default": null,
+          "validation": "Authorized actor; paired with approvedAt.",
+          "purpose": "Offer approval.",
+          "source": "src/features/finance/domain/finance-model.ts"
+        },
+        "approvedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": "conditional",
+          "default": null,
+          "validation": "Set on approval and manual share respectively.",
+          "purpose": "Offer history.",
+          "source": "src/features/finance/domain/finance-model.ts"
+        },
+        "sharedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": "conditional",
+          "default": null,
+          "validation": "Set on approval and manual share respectively.",
+          "purpose": "Offer history.",
+          "source": "src/features/finance/domain/finance-model.ts"
+        },
+        "checkIn": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Ordered dates, normally 5–28 nights; checkout exclusive.",
+          "purpose": "Offer occupancy range.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "checkOut": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Ordered dates, normally 5–28 nights; checkout exclusive.",
+          "purpose": "Offer occupancy range.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "quantity": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": null,
+          "validation": "Positive and within stock.",
+          "purpose": "Quoted quantity.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "expiresAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": null,
+          "validation": "Validated UTC instant converted from IST input when applicable.",
+          "purpose": "Offer expiry.",
+          "source": "src/features/finance/domain/pricing.ts"
+        },
+        "status": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "Draft",
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Offer lifecycle.",
+          "source": "src/features/finance/domain/finance-schema.ts",
+          "enum": [
+            "Draft",
+            "Approved",
+            "Shared",
+            "Superseded"
+          ]
+        },
+        "snapshot": {
+          "bsonType": "object",
+          "mongooseType": "Schema",
+          "required": true,
+          "default": null,
+          "validation": "Server priced; frozen on approval.",
+          "purpose": "OfferSnapshot.",
+          "source": "src/features/finance/domain/finance-schema.ts",
+          "shape": "OfferSnapshot"
+        }
+      },
+      "relationships": [
+        {
+          "field": "enquiryId",
+          "target": "enquiries",
+          "cardinality": "many-to-one",
+          "required": "required",
+          "lifecycle": "The enquiry owns the offer lineage."
+        },
+        {
+          "field": "unitId",
+          "target": "units",
+          "cardinality": "many-to-one",
+          "required": "required",
+          "lifecycle": "Must agree with property and enquiry."
+        },
+        {
+          "field": "approvedBy",
+          "target": "users",
+          "cardinality": "many-to-one",
+          "required": "conditional",
+          "lifecycle": "Retain account attribution."
+        },
+        {
+          "field": "previousQuoteId",
+          "target": "quotes",
+          "cardinality": "one-to-one",
+          "required": "conditional",
+          "lifecycle": "Same series and adjacent version. At most one successor."
+        },
+        {
+          "field": "snapshot.appliedRates[].rateRuleId",
+          "target": "rate_rules",
+          "cardinality": "many applied-rate items to one source per item",
+          "required": "required",
+          "lifecycle": "Per embedded rate item; snapshot owns historical values."
+        }
+      ],
+      "indexes": [
+        {
+          "name": "series_version_unique",
+          "keys": {
+            "seriesNumber": 1,
+            "version": 1
+          },
+          "unique": true,
+          "purpose": "Immutable offer version."
+        },
+        {
+          "name": "enquiry_history",
+          "keys": {
+            "enquiryId": 1,
+            "createdAt": -1
+          },
+          "unique": false,
+          "purpose": "Offer history."
+        },
+        {
+          "name": "status_expiry",
+          "keys": {
+            "status": 1,
+            "expiresAt": 1
+          },
+          "unique": false,
+          "purpose": "Offer expiry queue."
+        },
+        {
+          "name": "previous_version_unique",
+          "keys": {
+            "previousQuoteId": 1
+          },
+          "unique": true,
+          "purpose": "Prevent competing successors for one quote.",
+          "partialFilterExpression": {
+            "previousQuoteId": {
+              "$exists": true
+            }
+          }
+        }
+      ]
+    },
+    "bookings": {
+      "model": "Booking",
+      "status": "proposed",
+      "purpose": "One explicitly confirmed reservation with guarded lifecycle.",
+      "lifecycle": "Confirm, extend or cancel with calendar changes in one transaction. Preserve history; checked-out remains counted under current training behavior.",
+      "pending": [
+        "stock",
+        "extensions",
+        "permissions"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "updatedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Last mutation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; advance on accepted writes.",
+          "purpose": "Optimistic concurrency.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "archived": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": true,
+          "default": false,
+          "validation": "Server-managed archival; changes audited.",
+          "purpose": "Exclude from active views.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "enquiryId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": null,
+          "validation": "Consistent eligible refs from approved offer.",
+          "purpose": "Reservation references.",
+          "source": "src/features/admin/domain/model.ts",
+          "immutable": true
+        },
+        "quoteId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": null,
+          "validation": "Consistent eligible refs from approved offer.",
+          "purpose": "Reservation references.",
+          "source": "src/features/admin/domain/model.ts",
+          "immutable": true
+        },
+        "unitId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": null,
+          "validation": "Consistent eligible refs from approved offer.",
+          "purpose": "Reservation references.",
+          "source": "src/features/admin/domain/model.ts",
+          "immutable": true
+        },
+        "checkIn": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Exclusive checkout; checkout changes only by guarded extension.",
+          "purpose": "Reservation dates.",
+          "source": "src/features/admin/domain/model.ts"
+        },
+        "checkOut": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Exclusive checkout; checkout changes only by guarded extension.",
+          "purpose": "Reservation dates.",
+          "source": "src/features/admin/domain/model.ts"
+        },
+        "quantity": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": null,
+          "validation": "Positive reserved quantity.",
+          "purpose": "Inventory allocation.",
+          "source": "src/features/admin/domain/model.ts",
+          "immutable": true
+        },
+        "status": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "Confirmed",
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Reservation state.",
+          "source": "src/features/admin/domain/model.ts",
+          "enum": [
+            "Confirmed",
+            "Checked-in",
+            "Checked-out",
+            "Cancelled"
+          ]
+        },
+        "reason": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Bounded; required on cancel and extend.",
+          "purpose": "Transition evidence.",
+          "source": "src/features/admin/domain/model.ts"
+        }
+      },
+      "relationships": [
+        {
+          "field": "enquiryId",
+          "target": "enquiries",
+          "cardinality": "many-to-one",
+          "required": "required",
+          "lifecycle": "One non-cancelled booking per enquiry; keep history."
+        },
+        {
+          "field": "quoteId",
+          "target": "quotes",
+          "cardinality": "many-to-one",
+          "required": "required",
+          "lifecycle": "Keep original offer and eligibility evidence."
+        },
+        {
+          "field": "unitId",
+          "target": "units",
+          "cardinality": "many-to-one",
+          "required": "required",
+          "lifecycle": "Reserve only confirmed capacity."
+        }
+      ],
+      "indexes": [
+        {
+          "name": "unit_arrivals",
+          "keys": {
+            "unitId": 1,
+            "checkIn": 1
+          },
+          "unique": false,
+          "purpose": "Unit booking history."
+        },
+        {
+          "name": "status_arrivals",
+          "keys": {
+            "status": 1,
+            "checkIn": 1
+          },
+          "unique": false,
+          "purpose": "Arrival reports."
+        },
+        {
+          "name": "status_departures",
+          "keys": {
+            "status": 1,
+            "checkOut": 1
+          },
+          "unique": false,
+          "purpose": "Departure reports."
+        },
+        {
+          "name": "quote_booking",
+          "keys": {
+            "quoteId": 1
+          },
+          "unique": false,
+          "purpose": "Quote reservation lookup."
+        },
+        {
+          "name": "live_enquiry_unique",
+          "keys": {
+            "enquiryId": 1
+          },
+          "unique": true,
+          "purpose": "Only one non-cancelled booking per enquiry, including checked-out history.",
+          "partialFilterExpression": {
+            "status": {
+              "$in": [
+                "Confirmed",
+                "Checked-in",
+                "Checked-out"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "invoices": {
+      "model": "Invoice",
+      "status": "proposed",
+      "purpose": "Durable Invoice and Pro forma records with issued snapshots.",
+      "lifecycle": "Issue explicitly. Preserve issued number/content on void; changes go through approved ledger actions.",
+      "pending": [
+        "finance",
+        "permissions",
+        "retention"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "updatedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Last mutation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; advance on accepted writes.",
+          "purpose": "Optimistic concurrency.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "quoteId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": null,
+          "validation": "Eligible finance offer.",
+          "purpose": "Document source.",
+          "source": "src/features/finance/domain/ledger.ts",
+          "immutable": true
+        },
+        "bookingId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": "conditional",
+          "default": null,
+          "validation": "Matching eligible reservation required for Invoice.",
+          "purpose": "Reservation reference.",
+          "source": "src/features/finance/domain/ledger.ts",
+          "immutable": true
+        },
+        "kind": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Document kind.",
+          "source": "src/features/finance/domain/finance-schema.ts",
+          "immutable": true,
+          "enum": [
+            "Invoice",
+            "Pro forma"
+          ]
+        },
+        "number": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Allocated once on issue, unique.",
+          "purpose": "Issued number.",
+          "source": "src/features/finance/domain/ledger.ts",
+          "immutable": true
+        },
+        "documentDate": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Due date cannot precede document date.",
+          "purpose": "Document dates.",
+          "source": "src/features/finance/domain/ledger.ts"
+        },
+        "dueDate": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Due date cannot precede document date.",
+          "purpose": "Document dates.",
+          "source": "src/features/finance/domain/ledger.ts"
+        },
+        "status": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "Draft",
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Document lifecycle.",
+          "source": "src/features/finance/domain/ledger.ts",
+          "enum": [
+            "Draft",
+            "Issued",
+            "Void"
+          ]
+        },
+        "issuedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": "conditional",
+          "default": null,
+          "validation": "Set during corresponding transition.",
+          "purpose": "Document history.",
+          "source": "src/features/finance/domain/ledger.ts"
+        },
+        "voidedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": "conditional",
+          "default": null,
+          "validation": "Set during corresponding transition.",
+          "purpose": "Document history.",
+          "source": "src/features/finance/domain/ledger.ts"
+        },
+        "voidReason": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required on void; bounded.",
+          "purpose": "Void evidence.",
+          "source": "src/features/finance/domain/ledger.ts"
+        },
+        "issuer": {
+          "bsonType": "object",
+          "mongooseType": "Schema",
+          "required": true,
+          "default": null,
+          "validation": "Freeze on issue.",
+          "purpose": "Historical document data.",
+          "source": "src/features/finance/domain/finance-schema.ts",
+          "shape": "Issuer"
+        },
+        "snapshot": {
+          "bsonType": "object",
+          "mongooseType": "Schema",
+          "required": true,
+          "default": null,
+          "validation": "Freeze on issue.",
+          "purpose": "Historical document data.",
+          "source": "src/features/finance/domain/finance-schema.ts",
+          "shape": "OfferSnapshot"
+        }
+      },
+      "relationships": [
+        {
+          "field": "quoteId",
+          "target": "quotes",
+          "cardinality": "many-to-one",
+          "required": "required",
+          "lifecycle": "Keep source offer and issued values."
+        },
+        {
+          "field": "bookingId",
+          "target": "bookings",
+          "cardinality": "many-to-one",
+          "required": "conditional",
+          "lifecycle": "Required for Invoice; optional for Pro forma."
+        },
+        {
+          "field": "snapshot.appliedRates[].rateRuleId",
+          "target": "rate_rules",
+          "cardinality": "many applied-rate items to one source per item",
+          "required": "required",
+          "lifecycle": "Per embedded rate item; preserve frozen rates."
+        }
+      ],
+      "indexes": [
+        {
+          "name": "status_due",
+          "keys": {
+            "status": 1,
+            "dueDate": 1
+          },
+          "unique": false,
+          "purpose": "Invoice aging."
+        },
+        {
+          "name": "booking_documents",
+          "keys": {
+            "bookingId": 1
+          },
+          "unique": false,
+          "purpose": "Reservation document lookup."
+        },
+        {
+          "name": "number_unique",
+          "keys": {
+            "number": 1
+          },
+          "unique": true,
+          "purpose": "Preserve issued number uniqueness even on void.",
+          "partialFilterExpression": {
+            "number": {
+              "$exists": true
+            }
+          }
+        },
+        {
+          "name": "live_quote_kind_unique",
+          "keys": {
+            "quoteId": 1,
+            "kind": 1
+          },
+          "unique": true,
+          "purpose": "One non-void document per quote and kind.",
+          "partialFilterExpression": {
+            "status": {
+              "$in": [
+                "Draft",
+                "Issued"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "payments": {
+      "model": "LedgerEntry",
+      "status": "proposed",
+      "purpose": "Append-only collection, refund and credit entries against invoices.",
+      "lifecycle": "No edits or deletion through ordinary workflows. Guard invoice and recompute eligibility in the same transaction.",
+      "pending": [
+        "finance",
+        "permissions",
+        "retention"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "invoiceId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": null,
+          "validation": "Eligible issued invoice and authorized actor.",
+          "purpose": "Ledger ownership and attribution.",
+          "source": "src/features/finance/domain/ledger.ts",
+          "immutable": true
+        },
+        "recordedBy": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": null,
+          "validation": "Eligible issued invoice and authorized actor.",
+          "purpose": "Ledger ownership and attribution.",
+          "source": "src/features/finance/domain/ledger.ts",
+          "immutable": true
+        },
+        "kind": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Ledger movement semantics.",
+          "source": "src/features/finance/domain/ledger.ts",
+          "immutable": true,
+          "enum": [
+            "Collection",
+            "Refund",
+            "Credit"
+          ]
+        },
+        "number": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "allocated in transaction",
+          "validation": "Unique sequence per approved numbering policy.",
+          "purpose": "Movement number.",
+          "source": "src/features/finance/domain/ledger.ts",
+          "immutable": true
+        },
+        "businessDate": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. At or before business today.",
+          "purpose": "Movement day.",
+          "source": "src/features/finance/domain/ledger.ts",
+          "immutable": true
+        },
+        "chargePaise": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": true,
+          "default": 0,
+          "validation": "Nonnegative integer paise within the approved safe range. Positive combined amount; Credit has zero deposit; direction derives from kind.",
+          "purpose": "Amount allocation.",
+          "source": "src/features/finance/domain/ledger.ts",
+          "immutable": true
+        },
+        "depositPaise": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": true,
+          "default": 0,
+          "validation": "Nonnegative integer paise within the approved safe range. Positive combined amount; Credit has zero deposit; direction derives from kind.",
+          "purpose": "Amount allocation.",
+          "source": "src/features/finance/domain/ledger.ts",
+          "immutable": true
+        },
+        "method": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Allowed values listed in enum. Required for cash movements.",
+          "purpose": "Recording method.",
+          "source": "src/features/finance/domain/finance-schema.ts",
+          "immutable": true,
+          "enum": [
+            "Cash record",
+            "Bank record",
+            "Other record"
+          ]
+        },
+        "reference": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Reference required for cash movements; referenceKey only when reliably unique.",
+          "purpose": "Restricted movement reference.",
+          "source": "src/features/finance/domain/ledger.ts",
+          "immutable": true,
+          "sensitive": true
+        },
+        "referenceKey": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Reference required for cash movements; referenceKey only when reliably unique.",
+          "purpose": "Restricted movement reference.",
+          "source": "src/features/finance/domain/ledger.ts",
+          "immutable": true,
+          "sensitive": true
+        },
+        "reason": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required for refunds and credits; bounded.",
+          "purpose": "Adjustment reason.",
+          "source": "src/features/finance/domain/ledger.ts",
+          "immutable": true
+        },
+        "originalPaymentId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": "conditional",
+          "default": null,
+          "validation": "Same-invoice collection if required by approved refund policy.",
+          "purpose": "Refund source.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        }
+      },
+      "relationships": [
+        {
+          "field": "invoiceId",
+          "target": "invoices",
+          "cardinality": "many-to-one",
+          "required": "required",
+          "lifecycle": "Preserve invoice ledger relationship."
+        },
+        {
+          "field": "recordedBy",
+          "target": "users",
+          "cardinality": "many-to-one",
+          "required": "required",
+          "lifecycle": "Retain recorded actor."
+        },
+        {
+          "field": "originalPaymentId",
+          "target": "payments",
+          "cardinality": "many-to-one",
+          "required": "conditional",
+          "lifecycle": "Same-invoice collection if approved for refunds."
+        }
+      ],
+      "indexes": [
+        {
+          "name": "number_unique",
+          "keys": {
+            "number": 1
+          },
+          "unique": true,
+          "purpose": "Immutable ledger number."
+        },
+        {
+          "name": "invoice_ledger",
+          "keys": {
+            "invoiceId": 1,
+            "businessDate": 1,
+            "_id": 1
+          },
+          "unique": false,
+          "purpose": "Invoice ledger ordered by business date."
+        },
+        {
+          "name": "refund_source",
+          "keys": {
+            "originalPaymentId": 1
+          },
+          "unique": false,
+          "purpose": "Prior refunds against a collection."
+        },
+        {
+          "name": "external_reference_unique",
+          "keys": {
+            "method": 1,
+            "kind": 1,
+            "referenceKey": 1
+          },
+          "unique": true,
+          "purpose": "Only when approved sources guarantee a stable unique reference.",
+          "partialFilterExpression": {
+            "referenceKey": {
+              "$exists": true
+            }
+          }
+        }
+      ]
+    },
+    "tasks": {
+      "model": "Task",
+      "status": "proposed",
+      "purpose": "Independently assigned staff tasks and due dates.",
+      "lifecycle": "Complete or archive locally modeled work; retain history under approved retention.",
+      "pending": [
+        "permissions",
+        "retention"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "updatedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Last mutation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; advance on accepted writes.",
+          "purpose": "Optimistic concurrency.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "archived": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": true,
+          "default": false,
+          "validation": "Server-managed archival; changes audited.",
+          "purpose": "Exclude from active views.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "title": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Bounded nonempty label.",
+          "purpose": "Task title.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "assigneeId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": null,
+          "validation": "Eligible active staff.",
+          "purpose": "Task owner.",
+          "source": "src/features/admin/domain/model.ts"
+        },
+        "enquiryId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": false,
+          "default": null,
+          "validation": "Valid linked enquiry when used.",
+          "purpose": "Task context.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "dueOn": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Valid date.",
+          "purpose": "Queue deadline.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "priority": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "Normal",
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Task priority.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "enum": [
+            "High",
+            "Normal",
+            "Low"
+          ]
+        },
+        "status": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "Open",
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Task lifecycle.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "enum": [
+            "Open",
+            "Done"
+          ]
+        },
+        "reason": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded reason.",
+          "purpose": "Task context.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        }
+      },
+      "relationships": [
+        {
+          "field": "assigneeId",
+          "target": "users",
+          "cardinality": "many-to-one",
+          "required": "required",
+          "lifecycle": "Reassign as approved on deactivation."
+        },
+        {
+          "field": "enquiryId",
+          "target": "enquiries",
+          "cardinality": "many-to-one",
+          "required": "optional",
+          "lifecycle": "Keep related history."
+        }
+      ],
+      "indexes": [
+        {
+          "name": "assigned_due",
+          "keys": {
+            "status": 1,
+            "assigneeId": 1,
+            "dueOn": 1
+          },
+          "unique": false,
+          "purpose": "Assigned and overdue queues."
+        },
+        {
+          "name": "enquiry_tasks",
+          "keys": {
+            "enquiryId": 1
+          },
+          "unique": false,
+          "purpose": "Related work items."
+        }
+      ]
+    },
+    "cohorts": {
+      "model": "Cohort",
+      "status": "proposed",
+      "purpose": "Shared relocation cohorts and offer-linked approval.",
+      "lifecycle": "Preserve group and approval history. Archive with audit.",
+      "pending": [
+        "permissions",
+        "retention"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "updatedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Last mutation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; advance on accepted writes.",
+          "purpose": "Optimistic concurrency.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "archived": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": true,
+          "default": false,
+          "validation": "Server-managed archival; changes audited.",
+          "purpose": "Exclude from active views.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "name": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Bounded group/employer labels.",
+          "purpose": "Group identity.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "employer": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Bounded group/employer labels.",
+          "purpose": "Group identity.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "propertyId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": false,
+          "default": null,
+          "validation": "Selected refs valid and consistent; approval requires eligible quote.",
+          "purpose": "Group location and offer.",
+          "source": "src/features/admin/domain/model.ts"
+        },
+        "quoteId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": false,
+          "default": null,
+          "validation": "Selected refs valid and consistent; approval requires eligible quote.",
+          "purpose": "Group location and offer.",
+          "source": "src/features/admin/domain/model.ts"
+        },
+        "checkIn": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Valid ordered stay dates.",
+          "purpose": "Group stay window.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "checkOut": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Valid ordered stay dates.",
+          "purpose": "Group stay window.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "members": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": null,
+          "validation": "Positive integer.",
+          "purpose": "Group size.",
+          "source": "src/features/admin/domain/model.ts"
+        },
+        "allowancePaise": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": true,
+          "default": 0,
+          "validation": "Nonnegative integer paise within the approved safe range. Approved funding amount.",
+          "purpose": "Allowance.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "funding": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Funding basis.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "enum": [
+            "Employer",
+            "Allowance",
+            "Employee"
+          ]
+        },
+        "approval": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "Requested",
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Group approval.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "enum": [
+            "Requested",
+            "Approved",
+            "Declined"
+          ]
+        }
+      },
+      "relationships": [
+        {
+          "field": "propertyId",
+          "target": "properties",
+          "cardinality": "many-to-one",
+          "required": "optional",
+          "lifecycle": "Property may be unknown while planning."
+        },
+        {
+          "field": "quoteId",
+          "target": "quotes",
+          "cardinality": "many-to-one",
+          "required": "optional",
+          "lifecycle": "Required on approval; match property when selected."
+        }
+      ],
+      "indexes": [
+        {
+          "name": "approval_arrival",
+          "keys": {
+            "approval": 1,
+            "checkIn": 1
+          },
+          "unique": false,
+          "purpose": "Relocation approval queue."
+        },
+        {
+          "name": "property_arrival",
+          "keys": {
+            "propertyId": 1,
+            "checkIn": 1
+          },
+          "unique": false,
+          "purpose": "Property relocation plan."
+        },
+        {
+          "name": "cohort_quote",
+          "keys": {
+            "quoteId": 1
+          },
+          "unique": false,
+          "purpose": "Offer-linked group lookup."
+        }
+      ]
+    },
+    "counters": {
+      "model": "Counter",
+      "status": "proposed",
+      "purpose": "Atomic numbering by approved series.",
+      "lifecycle": "Increment within issuing transaction. Preserve issued numbers after void; no reset through settings.",
+      "pending": [
+        "finance"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "updatedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Last mutation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; advance on accepted writes.",
+          "purpose": "Optimistic concurrency.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "series": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Allowed values listed in enum. Unique approved series.",
+          "purpose": "Sequence key.",
+          "source": "src/features/finance/domain/finance-schema.ts",
+          "immutable": true,
+          "enum": [
+            "quote",
+            "invoice",
+            "proforma",
+            "receipt",
+            "refund",
+            "credit"
+          ]
+        },
+        "value": {
+          "bsonType": "long",
+          "mongooseType": "Schema.Types.BigInt",
+          "required": true,
+          "default": 0,
+          "validation": "Nonnegative; guarded increment and approved rollover policy.",
+          "purpose": "Last allocated sequence.",
+          "source": "src/features/finance/domain/finance-schema.ts"
+        }
+      },
+      "relationships": [],
+      "indexes": [
+        {
+          "name": "series_unique",
+          "keys": {
+            "series": 1
+          },
+          "unique": true,
+          "purpose": "Atomic series lookup."
+        }
+      ]
+    },
+    "settings": {
+      "model": "Settings",
+      "status": "proposed",
+      "purpose": "Bounded editable operational and approved finance configuration.",
+      "lifecycle": "One audited singleton. Authorization policy and staff roster remain outside settings.",
+      "pending": [
+        "permissions",
+        "finance",
+        "limits"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "updatedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Last mutation.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": true,
+          "default": 1,
+          "validation": "Positive; advance on accepted writes.",
+          "purpose": "Optimistic concurrency.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)"
+        },
+        "key": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": "operations",
+          "validation": "Unique singleton key.",
+          "purpose": "Settings identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "zones": {
+          "bsonType": "array",
+          "mongooseType": "[String]",
+          "required": true,
+          "default": "approved zone list",
+          "validation": "Bounded and distinct.",
+          "purpose": "Operational zones.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "hours.open": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Valid increasing HH:mm in business timezone.",
+          "purpose": "Business hours.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "hours.close": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Valid increasing HH:mm in business timezone.",
+          "purpose": "Business hours.",
+          "source": "src/features/admin/domain/workspace-schema.ts"
+        },
+        "routingPhone": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Verified routing, restricted edit.",
+          "purpose": "Operational contact routing.",
+          "source": "src/features/admin/domain/workspace-schema.ts",
+          "sensitive": true
+        },
+        "finance.issuer": {
+          "bsonType": "object",
+          "mongooseType": "Schema",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required for enabled issuer configuration.",
+          "purpose": "Current issuer configuration.",
+          "source": "src/features/finance/domain/finance-schema.ts",
+          "shape": "Issuer"
+        },
+        "finance.paymentInstruction": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Bounded and reviewed; no processor secrets.",
+          "purpose": "Approved instructions.",
+          "source": "src/features/finance/domain/finance-schema.ts",
+          "sensitive": true
+        },
+        "finance.paymentVerified": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": "conditional",
+          "default": false,
+          "validation": "Explicit verification.",
+          "purpose": "Instruction approval.",
+          "source": "src/features/finance/domain/finance-schema.ts"
+        }
+      },
+      "relationships": [],
+      "indexes": [
+        {
+          "name": "key_unique",
+          "keys": {
+            "key": 1
+          },
+          "unique": true,
+          "purpose": "One operations settings record."
+        }
+      ]
+    },
+    "audit_events": {
+      "model": "AuditEvent",
+      "status": "proposed",
+      "purpose": "Append-only attribution and successful command replay.",
+      "lifecycle": "Never edit through application workflow. Retention and export policy require approval.",
+      "pending": [
+        "retention",
+        "permissions",
+        "limits"
+      ],
+      "fields": {
+        "_id": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": true,
+          "default": "generated ObjectId",
+          "validation": "Unique within collection.",
+          "purpose": "Record identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "createdAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": true,
+          "default": "server clock",
+          "validation": "Server managed.",
+          "purpose": "Creation instant.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "actorUserId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": "conditional",
+          "default": null,
+          "validation": "Omitted for approved system or public events.",
+          "purpose": "Verified actor.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "action": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Allowlisted action and generated correlation ID.",
+          "purpose": "Audit context.",
+          "source": "src/features/admin/domain/model.ts",
+          "immutable": true
+        },
+        "requestId": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Allowlisted action and generated correlation ID.",
+          "purpose": "Audit context.",
+          "source": "src/features/admin/domain/model.ts",
+          "immutable": true
+        },
+        "entityType": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Allowlisted target collection paired with entityId.",
+          "purpose": "Polymorphic target.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "entityId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": "conditional",
+          "default": null,
+          "validation": "Paired with entityType where a target exists.",
+          "purpose": "Affected record.",
+          "source": "src/features/admin/domain/model.ts",
+          "immutable": true
+        },
+        "outcome": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "Allowed values listed in enum.",
+          "purpose": "Recorded outcome.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true,
+          "enum": [
+            "Succeeded",
+            "Denied",
+            "Failed"
+          ]
+        },
+        "change.fields": {
+          "bsonType": "array",
+          "mongooseType": "[String]",
+          "required": false,
+          "default": null,
+          "validation": "Bounded allowed keys, no raw private values.",
+          "purpose": "Safe change summary.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "change.fromState": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Approved safe state or reason codes.",
+          "purpose": "Transition summary.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "change.toState": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Approved safe state or reason codes.",
+          "purpose": "Transition summary.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "change.reasonCode": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Approved safe state or reason codes.",
+          "purpose": "Transition summary.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "change.previousCheckOut": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Allowed only for extension audit.",
+          "purpose": "Extension history.",
+          "source": "src/features/admin/domain/model.ts",
+          "immutable": true
+        },
+        "change.newCheckOut": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Strict Gregorian YYYY-MM-DD. Allowed only for extension audit.",
+          "purpose": "Extension history.",
+          "source": "src/features/admin/domain/model.ts",
+          "immutable": true
+        },
+        "commandKeyDigest": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required pair for replayable successful staff command.",
+          "purpose": "Replay identity and payload check.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true,
+          "sensitive": true
+        },
+        "payloadDigest": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required pair for replayable successful staff command.",
+          "purpose": "Replay identity and payload check.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true,
+          "sensitive": true
+        },
+        "result.entityId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": "conditional",
+          "default": null,
+          "validation": "Target included in stable replay acknowledgment.",
+          "purpose": "Replay result identity.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "result.revision": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": false,
+          "default": null,
+          "validation": "Positive if included.",
+          "purpose": "Replay revision.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        },
+        "result.status": {
+          "bsonType": "int",
+          "mongooseType": "Schema.Types.Int32",
+          "required": "conditional",
+          "default": null,
+          "validation": "HTTP acknowledgment for replayable successful command.",
+          "purpose": "Replay status.",
+          "source": "Phase 1 requirements and database requirements audit (conversation)",
+          "immutable": true
+        }
+      },
+      "relationships": [
+        {
+          "field": "actorUserId",
+          "target": "users",
+          "cardinality": "many-to-one",
+          "required": "conditional",
+          "lifecycle": "Optional for approved system/public actor; retain history."
+        },
+        {
+          "field": "entityId",
+          "target": "polymorphic",
+          "cardinality": "many-to-one",
+          "required": "conditional",
+          "lifecycle": "Require paired allowlisted entityType for targeted events; retain even after approved retention actions on targets."
+        },
+        {
+          "field": "result.entityId",
+          "target": "polymorphic",
+          "cardinality": "many-to-one",
+          "required": "conditional",
+          "lifecycle": "Acknowledgment points to the recorded audit target; no private response payload."
+        }
+      ],
+      "indexes": [
+        {
+          "name": "entity_history",
+          "keys": {
+            "entityType": 1,
+            "entityId": 1,
+            "createdAt": -1
+          },
+          "unique": false,
+          "purpose": "Entity audit history."
+        },
+        {
+          "name": "actor_history",
+          "keys": {
+            "actorUserId": 1,
+            "createdAt": -1
+          },
+          "unique": false,
+          "purpose": "Actor audit history."
+        },
+        {
+          "name": "command_replay_unique",
+          "keys": {
+            "actorUserId": 1,
+            "action": 1,
+            "commandKeyDigest": 1
+          },
+          "unique": true,
+          "purpose": "Guard exact successful staff command replay.",
+          "partialFilterExpression": {
+            "actorUserId": {
+              "$exists": true
+            },
+            "commandKeyDigest": {
+              "$exists": true
+            }
+          }
+        }
+      ]
+    }
+  }
+}
