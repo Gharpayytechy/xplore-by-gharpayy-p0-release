@@ -66,7 +66,32 @@ The development server defaults to `http://127.0.0.1:4000`. `GET /api/v1/health`
 
 From `server/`, use `npm run type-check` and `npm test` to verify the API. Use `npm run build` followed by `npm start` to run the compiled server. JSON request bodies are limited to 100 KiB.
 
-Set both `MONGODB_URI` and `MONGODB_DB_NAME` in the local `server/.env` when development Atlas configuration is available. `GET /api/v1/health/ready` returns HTTP 200 after a successful database probe and HTTP 503 when the database is unconfigured or unavailable. Liveness remains available separately. Restart the API after updating database configuration or correcting an initial connection failure.
+### Local MongoDB
+
+Development uses MongoDB Community Server with a dedicated single-node replica set. This supports the transactions required by future backend workflows. MongoDB Atlas is the production deployment target.
+
+From the repository root, start Xplore’s instance if it is stopped. Use the dedicated port and data directory so existing MongoDB instances stay separate.
+
+```sh
+mkdir -p -m 700 server/.mongo-data
+mongod --bind_ip 127.0.0.1 --port 27018 --replSet xplore-dev --dbpath server/.mongo-data
+```
+
+Keep that terminal open. Initialize the replica set once per data directory from another terminal:
+
+```sh
+mongosh 'mongodb://127.0.0.1:27018/admin?directConnection=true' --norc \
+  --eval 'rs.initiate({_id:"xplore-dev",members:[{_id:0,host:"localhost:27018"}]})'
+```
+
+For a fresh checkout, copy the example without overwriting an existing local configuration:
+
+```sh
+(umask 077; cp -n server/.env.example server/.env)
+chmod 600 server/.env
+```
+
+The example targets `xplore_dev` on the local replica set. Keep the listener on loopback and use only development data. Git ignores the environment file and local database files. `GET /api/v1/health/ready` returns HTTP 200 after a successful database probe and HTTP 503 when the database is unconfigured or unavailable. `GET /api/v1/health` continues to report API liveness. Restart the API after configuration changes or an initial connection failure.
 
 The server validates the [canonical schema manifest](docs/database/schema-manifest.json) before listening. Keep that file at its repository path when packaging the server. The current baseline authorizes neither schema registration nor provisioning. Follow [database governance](docs/database/DATABASE_RULES.md).
 

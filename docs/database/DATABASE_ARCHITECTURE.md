@@ -2,7 +2,7 @@
 
 ## Scope and approval
 
-Xplore uses MongoDB Atlas as its only database. Phase 1 records exactly 17 baseline collection names and six account roles. The [schema manifest](schema-manifest.json) is the canonical machine-readable proposal for fields, types, defaults, constraints and relationships. Its provisioning flag is false. A collection name in the baseline does not authorize a schema, collection, index or migration to be deployed.
+MongoDB is Xplore’s only database. Development uses a dedicated, loopback-only MongoDB Community replica set and the `xplore_dev` database name. The canonical manifest names MongoDB Atlas as the production deployment target. Phase 1 records exactly 17 baseline collection names and six account roles. The [schema manifest](schema-manifest.json) is the canonical machine-readable proposal for fields, types, defaults, constraints and relationships. Its provisioning flag is false. A collection name in the baseline does not authorize a schema, collection, index or migration to be deployed.
 
 The starting evidence is the database requirements and existing business functionality audits for branch `featsidyojit` at `89a3193`. The current frontend uses a sourced public catalogue, device-local customer preferences and plans, WhatsApp handoffs, and a browser-local operations and finance training workspace. Training roles, statuses, payments and reservations are not production records. No training or customer browser data is approved for import.
 

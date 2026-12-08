@@ -4,7 +4,7 @@ These rules apply to every contributor and coding agent. The [schema manifest](s
 
 ## Change control
 
-1. Use MongoDB Atlas as the only database. Inspect the manifest, the existing canonical models when available, the affected relationships and the relevant queries before starting a persistent feature.
+1. Use MongoDB as the only database. Use an isolated local MongoDB Community replica set for development and MongoDB Atlas for production. Inspect the manifest, the existing canonical models when available, the affected relationships and the relevant queries before starting a persistent feature.
 2. Reuse an existing collection or field when its meaning matches. Maintain one canonical Mongoose model per authorized collection and access it through the canonical model registry. Keep persistence schemas distinct from frontend form state and API Zod contracts.
 3. Request explicit approval before creating or duplicating a collection or model, adding, renaming or removing a persistent field, or changing a relationship, index, validator, lifecycle or migration. Explain the business requirement, reuse options, integrity impact, compatibility and rollback. Stop the affected work until approval is obtained. A page, action, status or report only warrants a collection if a separate persistent entity is justified and approved.
 4. Never execute unauthorized migrations or destructive database operations. Use separately authorized provisioning with a reviewed change plan. For approved changes, preserve compatibility, test against synthetic data and stage schema changes before changing writers or enforcing new constraints on existing documents.
@@ -21,3 +21,5 @@ These rules apply to every contributor and coding agent. The [schema manifest](s
 | Review | Treat changes to the manifest and provisioning as approval-gated. Update derived documentation and tests in the same approved change. Preserve issuances and audit history. |
 
 The manifest is authoritative when a view differs. Resolve inconsistencies before implementation rather than interpreting a documentation discrepancy as approval.
+
+The manifest names the production deployment target. Local replica-set initialization configures topology only. The same model, schema and provisioning approval rules apply to the local application database.
