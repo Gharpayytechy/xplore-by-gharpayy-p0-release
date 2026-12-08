@@ -1,6 +1,6 @@
 # Database governance
 
-These rules apply to every contributor and coding agent. The [schema manifest](schema-manifest.json) records architecture proposals. Implement or provision only the collections and schema changes that have explicit approval. Phase 4 permits provisioning only the three approved authentication collections on the dedicated local replica set. Production provisioning and the other 14 schemas remain unapproved.
+These rules apply to every contributor and coding agent. The [schema manifest](schema-manifest.json) records architecture proposals. Implement or provision only the collections and schema changes that have explicit approval. Phase 5 permits provisioning only the six approved identity, property, ownership, and unit collections on the dedicated local replica set. Production provisioning and the other 11 schemas remain unapproved.
 
 ## Change control
 

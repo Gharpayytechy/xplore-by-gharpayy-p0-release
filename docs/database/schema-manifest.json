@@ -834,13 +834,10 @@
     },
     "properties": {
       "model": "Property",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "Single sourced catalogue and staff property record.",
       "lifecycle": "Publish explicitly after review. Archive only when active dependencies permit; retain historical references.",
-      "pending": [
-        "publication",
-        "limits"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",
@@ -920,7 +917,7 @@
         "zone": {
           "bsonType": "string",
           "mongooseType": "String",
-          "required": true,
+          "required": false,
           "default": null,
           "validation": "Bounded verified labels; zone from approved configuration.",
           "purpose": "Catalogue location and title.",
@@ -1210,14 +1207,10 @@
     },
     "property_ownerships": {
       "model": "PropertyOwnership",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "Property-scoped onboarding and explicit owner authorization.",
       "lifecycle": "Archive onboarding or revoke access without erasing grant history. Regrant proposal uses a new record.",
-      "pending": [
-        "ownership",
-        "permissions",
-        "retention"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",
@@ -1452,13 +1445,10 @@
     },
     "units": {
       "model": "Unit",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "One room/bed stock identity and capacity pool per saleable unit.",
       "lifecycle": "Prevent archival and structural changes that conflict with reservations.",
-      "pending": [
-        "stock",
-        "limits"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",

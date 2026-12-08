@@ -5,12 +5,12 @@ export const Route = createFileRoute("/admin/owners")({
   head: () => ({
     ...exploreHead(
       "Owner onboarding — local training",
-      "Isolated xplore operations training workspace. No live operational data or staff authentication.",
+      "Isolated Xplore operations training workspace with browser-local records.",
     ),
     meta: [
       ...exploreHead(
         "Owner onboarding — local training",
-        "Isolated xplore operations training workspace. No live operational data or staff authentication.",
+        "Isolated Xplore operations training workspace with browser-local records.",
       ).meta,
       { name: "robots", content: "noindex, nofollow" },
     ],

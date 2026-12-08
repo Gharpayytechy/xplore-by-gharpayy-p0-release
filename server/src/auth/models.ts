@@ -44,6 +44,7 @@ const authTypes = {
   "Schema.Types.Int32": types.Int32,
   Date: types.Date,
   "[String]": [String],
+  "[Schema]": Schema.Types.Mixed,
 };
 
 export function authModels(connection: Connection, manifest: SchemaManifest) {

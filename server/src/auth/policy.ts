@@ -8,7 +8,22 @@ export type Permission =
   | "accounts.activate"
   | "accounts.deactivate"
   | "accounts.revoke"
-  | "credentials.change";
+  | "credentials.change"
+  | "properties.view"
+  | "properties.create"
+  | "properties.edit"
+  | "properties.review"
+  | "properties.publish"
+  | "properties.archive"
+  | "ownership.view"
+  | "ownership.manage"
+  | "ownership.review"
+  | "ownership.grant"
+  | "ownership.revoke"
+  | "units.view"
+  | "units.create"
+  | "units.edit"
+  | "units.archive";
 
 interface RolePolicy {
   portal: Portal;
@@ -29,11 +44,52 @@ const roles = {
       "accounts.deactivate",
       "accounts.revoke",
       "credentials.change",
+      "properties.view",
+      "properties.create",
+      "properties.edit",
+      "properties.review",
+      "properties.publish",
+      "properties.archive",
+      "ownership.view",
+      "ownership.manage",
+      "ownership.review",
+      "ownership.grant",
+      "ownership.revoke",
+      "units.view",
+      "units.create",
+      "units.edit",
+      "units.archive",
     ],
   },
-  Operator: { portal: "Company", permissions: [] },
-  Manager: { portal: "Company", permissions: [] },
-  Reviewer: { portal: "Company", permissions: [] },
+  Operator: { portal: "Company", permissions: ["properties.view", "ownership.view", "units.view"] },
+  Manager: {
+    portal: "Company",
+    permissions: [
+      "properties.view",
+      "properties.create",
+      "properties.edit",
+      "properties.review",
+      "properties.publish",
+      "properties.archive",
+      "ownership.view",
+      "ownership.manage",
+      "ownership.review",
+      "units.view",
+      "units.create",
+      "units.edit",
+      "units.archive",
+    ],
+  },
+  Reviewer: {
+    portal: "Company",
+    permissions: [
+      "properties.view",
+      "properties.review",
+      "ownership.view",
+      "ownership.review",
+      "units.view",
+    ],
+  },
 } satisfies Record<Role, RolePolicy>;
 
 export const managedRoles = ["Property Owner", "Operator", "Manager", "Reviewer"] as const;

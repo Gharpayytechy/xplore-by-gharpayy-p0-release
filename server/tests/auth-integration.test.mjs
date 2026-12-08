@@ -254,7 +254,7 @@ test(
               cookie: restricted.cookie,
             })
           ).data.permissions,
-          [],
+          role === "Property Owner" ? [] : ["properties.view", "ownership.view", "units.view"],
         );
         const password = secret();
         const full = await request(`/auth/${portal}/password`, 200, {
@@ -268,7 +268,7 @@ test(
               cookie: full.cookie,
             })
           ).data.permissions,
-          [],
+          role === "Property Owner" ? [] : ["properties.view", "ownership.view", "units.view"],
         );
         await request(`/auth/${otherPortal}/session`, 401, {
           cookie: full.cookie.replace(`xplore_${portal}=`, `xplore_${otherPortal}=`),

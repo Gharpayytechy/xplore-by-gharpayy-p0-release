@@ -1,6 +1,6 @@
 # Collection baseline
 
-The [manifest](schema-manifest.json) fixes the 17 names and reserves one proposed Mongoose model name per collection. Only `users`, `sessions` and `audit_events` are approved for local Phase 4 provisioning. The other 14 schemas remain proposed.
+The [manifest](schema-manifest.json) fixes the 17 names and reserves one canonical Mongoose model name per collection. `users`, `sessions`, `properties`, `property_ownerships`, `units`, and `audit_events` are approved for local Phase 5 provisioning. The other 11 schemas remain proposed.
 
 | Collection | Model | Responsibility | Lifecycle | Pending decisions |
 | --- | --- | --- | --- | --- |

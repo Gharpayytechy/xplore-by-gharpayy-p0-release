@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -9,6 +10,7 @@ import { loadSchemaManifest } from "../database/schema-manifest.ts";
 import { authModels, collections } from "./models.ts";
 import { authStorage, assertAuthStorage, isLocalAuthDatabase } from "./storage.ts";
 import { details, email, hashPassword, password } from "./security.ts";
+import { propertyStorage } from "../property/models.ts";
 
 const manifest = loadSchemaManifest();
 const [action, accountEmail, displayName, mobile] = process.argv.slice(2);
@@ -30,25 +32,43 @@ try {
   if (!connection?.db) throw new Error("Local database unavailable.");
   const db = connection.db;
   if (action === "provision") {
-    for (const name of collections) assertProvisioningAuthorized(manifest, name);
+    const provisioned = [...collections, ...propertyStorage(manifest).map((item) => item.name)];
+    for (const name of provisioned) assertProvisioningAuthorized(manifest, name);
     const existing = await db.listCollections({}, { nameOnly: false }).toArray();
-    if (existing.some(({ name }) => !collections.some((allowed) => allowed === name))) {
+    if (existing.some(({ name }) => !provisioned.some((allowed) => allowed === name))) {
       throw new Error("Unexpected collections. Provisioning cancelled.");
     }
     authModels(connection, manifest);
-    const schemas = authStorage(manifest);
-    for (const { name, validator, indexes } of schemas) {
+    const schemas: any[] = [...(authStorage(manifest) as any[]), ...propertyStorage(manifest)];
+    for (const schema of schemas as any[]) {
+      const { name, validator, indexes } = schema;
       const existingCollection = existing.find((item) => item.name === name);
       if (
         existingCollection &&
         !isDeepStrictEqual(existingCollection.options?.["validator"], validator)
       ) {
-        throw new Error("Existing collection validator differs; request a reviewed migration.");
+        const currentValidator = existingCollection.options?.["validator"];
+        const isPhase5Placeholder =
+          name === "properties" || name === "property_ownerships" || name === "units";
+        if (
+          !isPhase5Placeholder ||
+          !isDeepStrictEqual(currentValidator, {
+            $jsonSchema: { bsonType: "object", additionalProperties: false },
+          })
+        ) {
+          throw new Error("Existing collection validator differs; request a reviewed migration.");
+        }
+        await db.command({
+          collMod: name,
+          validator,
+          validationLevel: "strict",
+          validationAction: "error",
+        });
       }
       if (existingCollection) {
         for (const current of await db.collection(name).indexes()) {
           if (current.name === "_id_") continue;
-          const expected = indexes.find((index) => index.name === current.name);
+          const expected = indexes.find((index: any) => index.name === current.name);
           if (
             !expected ||
             !isDeepStrictEqual(Object.entries(expected.keys), Object.entries(current.key)) ||
@@ -61,7 +81,8 @@ try {
         }
       }
     }
-    for (const { name, validator, indexes } of schemas) {
+    for (const schema of schemas as any[]) {
+      const { name, validator, indexes } = schema;
       if (!existing.some((item) => item.name === name)) {
         await db.createCollection(name, {
           validator,
@@ -70,16 +91,20 @@ try {
         });
       }
       await db.collection(name).createIndexes(
-        indexes.map(({ keys, name, unique, partialFilterExpression, expireAfterSeconds }) => ({
-          key: keys,
-          name,
-          unique,
-          ...(partialFilterExpression && { partialFilterExpression }),
-          ...(expireAfterSeconds !== undefined && { expireAfterSeconds }),
-        })),
+        (indexes as any[]).map(
+          ({ keys, name, unique, partialFilterExpression, expireAfterSeconds }: any) => ({
+            key: keys,
+            name,
+            unique,
+            ...(partialFilterExpression && { partialFilterExpression }),
+            ...(expireAfterSeconds !== undefined && { expireAfterSeconds }),
+          }),
+        ),
       );
     }
-    console.info("Provisioned three authorized local authentication collections.");
+    console.info(
+      "Provisioned six authorized local identity, property, ownership, and unit collections.",
+    );
   } else if (action === "bootstrap" || action === "recover") {
     // Check the namespaces first so a credential write cannot implicitly create a collection.
     stage = "storage verification";

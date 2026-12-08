@@ -19,7 +19,14 @@ test("the six manifest roles are isolated by portal and unapproved permissions a
         hasPermission(full, "accounts.create"),
         role === "Super Admin" && portal === "Company",
       );
-      assert.equal(hasPermission(full, "bookings.create"), false);
+      for (const permission of [
+        "bookings.create",
+        "properties.unapproved",
+        "ownership.unapproved",
+        "units.unapproved",
+      ]) {
+        assert.equal(hasPermission(full, permission), false, `${role} ${portal} ${permission}`);
+      }
       assert.deepEqual(permissionsFor(role, portal, "PasswordChange"), []);
     }
   }
@@ -55,7 +62,7 @@ test("resource checks require a permission and a resource grant", async () => {
   assert.equal(await hasResourceAccess(admin, "accounts.edit", "allowed", grant), true);
   assert.equal(await hasResourceAccess(admin, "accounts.edit", "other", grant), false);
   assert.equal(
-    await hasResourceAccess(admin, "properties.edit", "allowed", async () => assert.fail()),
+    await hasResourceAccess(admin, "properties.unapproved", "allowed", async () => assert.fail()),
     false,
   );
 });

@@ -73,7 +73,7 @@ test("the deployed manifest resolves to the canonical 17-collection baseline", (
     Object.entries(manifest.collections)
       .filter(([, value]) => value.status === "approved")
       .map(([name]) => name),
-    ["users", "sessions", "audit_events"],
+    ["users", "sessions", "properties", "property_ownerships", "units", "audit_events"],
   );
   assert.ok(Object.isFrozen(manifest.collections.users.fields));
 });
@@ -127,8 +127,11 @@ test("actual manifest restricts provisioning to approved authentication collecti
     const registry = createModelRegistry(connection, manifest);
     const schema = new mongoose.Schema({}, persistentSchemaOptions);
     assert.throws(() => registry.register("unexpected", schema), /outside the database allowlist/);
-    assert.throws(() => registry.register("settings", schema), /pending approval/);
-    assert.throws(() => assertProvisioningAuthorized(manifest, "settings"), /pending approval/);
+    for (const name of ["settings", "properties", "property_ownerships", "units"]) {
+      if (["properties", "property_ownerships", "units"].includes(name)) continue;
+      assert.throws(() => registry.register(name, schema), /pending approval/);
+      assert.throws(() => assertProvisioningAuthorized(manifest, name), /pending approval/);
+    }
     assert.deepEqual(connection.modelNames(), []);
   } finally {
     await connection.destroy();

@@ -62,9 +62,9 @@ export function PropertiesPage() {
   return (
     <>
       <PageHeading
-        eyebrow="CATALOGUE OPERATIONS"
+        eyebrow="LOCAL TRAINING"
         title="Properties"
-        description="Local drafts, field provenance and listing readiness."
+        description="Browser-local training drafts and publication status. Changes stay in this browser and never reach the public catalogue."
         action={<CreateButton label="Create property" onClick={() => setDraft(blankProperty())} />}
       />
       <Toolbar />
