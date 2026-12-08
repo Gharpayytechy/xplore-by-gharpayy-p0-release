@@ -15,6 +15,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CompaniesRouteImport } from './routes/companies'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as RegisterRouteImport } from './routes/register'
 import { Route as RelocateRouteImport } from './routes/relocate'
 import { Route as StayRequestRouteImport } from './routes/stay-request'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
@@ -22,6 +23,7 @@ import { Route as AdminBookingsRouteImport } from './routes/admin.bookings'
 import { Route as AdminEnquiriesRouteImport } from './routes/admin.enquiries'
 import { Route as AdminInventoryRouteImport } from './routes/admin.inventory'
 import { Route as AdminInvoicesRouteImport } from './routes/admin.invoices'
+import { Route as AdminLoginRouteImport } from './routes/admin.login'
 import { Route as AdminOwnersRouteImport } from './routes/admin.owners'
 import { Route as AdminPropertiesRouteImport } from './routes/admin.properties'
 import { Route as AdminQuotesRouteImport } from './routes/admin.quotes'
@@ -29,6 +31,7 @@ import { Route as AdminRelocationRouteImport } from './routes/admin.relocation'
 import { Route as AdminReportsRouteImport } from './routes/admin.reports'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as AdminTasksRouteImport } from './routes/admin.tasks'
+import { Route as AdminUsersRouteImport } from './routes/admin.users'
 import { Route as ExploreIndexRouteImport } from './routes/explore.index'
 import { Route as ExploreBookingRouteImport } from './routes/explore.booking'
 import { Route as ExploreCorporateRouteImport } from './routes/explore.corporate'
@@ -74,6 +77,11 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RegisterRoute = RegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RelocateRoute = RelocateRouteImport.update({
   id: '/relocate',
   path: '/relocate',
@@ -109,6 +117,11 @@ const AdminInvoicesRoute = AdminInvoicesRouteImport.update({
   path: '/invoices',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminLoginRoute = AdminLoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminOwnersRoute = AdminOwnersRouteImport.update({
   id: '/owners',
   path: '/owners',
@@ -142,6 +155,11 @@ const AdminSettingsRoute = AdminSettingsRouteImport.update({
 const AdminTasksRoute = AdminTasksRouteImport.update({
   id: '/tasks',
   path: '/tasks',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminUsersRoute = AdminUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
   getParentRoute: () => AdminRoute,
 } as any)
 const ExploreIndexRoute = ExploreIndexRouteImport.update({
@@ -222,12 +240,14 @@ export interface FileRoutesByFullPath {
   '/companies': typeof CompaniesRoute
   '/explore': typeof ExploreRouteWithChildren
   '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
   '/relocate': typeof RelocateRoute
   '/stay-request': typeof StayRequestRoute
   '/admin/bookings': typeof AdminBookingsRoute
   '/admin/enquiries': typeof AdminEnquiriesRoute
   '/admin/inventory': typeof AdminInventoryRoute
   '/admin/invoices': typeof AdminInvoicesRoute
+  '/admin/login': typeof AdminLoginRoute
   '/admin/owners': typeof AdminOwnersRoute
   '/admin/properties': typeof AdminPropertiesRoute
   '/admin/quotes': typeof AdminQuotesRoute
@@ -235,6 +255,7 @@ export interface FileRoutesByFullPath {
   '/admin/reports': typeof AdminReportsRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/tasks': typeof AdminTasksRoute
+  '/admin/users': typeof AdminUsersRoute
   '/explore/booking': typeof ExploreBookingRoute
   '/explore/corporate': typeof ExploreCorporateRoute
   '/explore/for-owners': typeof ExploreForOwnersRoute
@@ -256,12 +277,14 @@ export interface FileRoutesByTo {
   '/account': typeof AccountRoute
   '/companies': typeof CompaniesRoute
   '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
   '/relocate': typeof RelocateRoute
   '/stay-request': typeof StayRequestRoute
   '/admin/bookings': typeof AdminBookingsRoute
   '/admin/enquiries': typeof AdminEnquiriesRoute
   '/admin/inventory': typeof AdminInventoryRoute
   '/admin/invoices': typeof AdminInvoicesRoute
+  '/admin/login': typeof AdminLoginRoute
   '/admin/owners': typeof AdminOwnersRoute
   '/admin/properties': typeof AdminPropertiesRoute
   '/admin/quotes': typeof AdminQuotesRoute
@@ -269,6 +292,7 @@ export interface FileRoutesByTo {
   '/admin/reports': typeof AdminReportsRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/tasks': typeof AdminTasksRoute
+  '/admin/users': typeof AdminUsersRoute
   '/explore/booking': typeof ExploreBookingRoute
   '/explore/corporate': typeof ExploreCorporateRoute
   '/explore/for-owners': typeof ExploreForOwnersRoute
@@ -293,12 +317,14 @@ export interface FileRoutesById {
   '/companies': typeof CompaniesRoute
   '/explore': typeof ExploreRouteWithChildren
   '/login': typeof LoginRoute
+  '/register': typeof RegisterRoute
   '/relocate': typeof RelocateRoute
   '/stay-request': typeof StayRequestRoute
   '/admin/bookings': typeof AdminBookingsRoute
   '/admin/enquiries': typeof AdminEnquiriesRoute
   '/admin/inventory': typeof AdminInventoryRoute
   '/admin/invoices': typeof AdminInvoicesRoute
+  '/admin/login': typeof AdminLoginRoute
   '/admin/owners': typeof AdminOwnersRoute
   '/admin/properties': typeof AdminPropertiesRoute
   '/admin/quotes': typeof AdminQuotesRoute
@@ -306,6 +332,7 @@ export interface FileRoutesById {
   '/admin/reports': typeof AdminReportsRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/tasks': typeof AdminTasksRoute
+  '/admin/users': typeof AdminUsersRoute
   '/explore/booking': typeof ExploreBookingRoute
   '/explore/corporate': typeof ExploreCorporateRoute
   '/explore/for-owners': typeof ExploreForOwnersRoute
@@ -331,12 +358,14 @@ export interface FileRouteTypes {
     | '/companies'
     | '/explore'
     | '/login'
+    | '/register'
     | '/relocate'
     | '/stay-request'
     | '/admin/bookings'
     | '/admin/enquiries'
     | '/admin/inventory'
     | '/admin/invoices'
+    | '/admin/login'
     | '/admin/owners'
     | '/admin/properties'
     | '/admin/quotes'
@@ -344,6 +373,7 @@ export interface FileRouteTypes {
     | '/admin/reports'
     | '/admin/settings'
     | '/admin/tasks'
+    | '/admin/users'
     | '/explore/booking'
     | '/explore/corporate'
     | '/explore/for-owners'
@@ -365,12 +395,14 @@ export interface FileRouteTypes {
     | '/account'
     | '/companies'
     | '/login'
+    | '/register'
     | '/relocate'
     | '/stay-request'
     | '/admin/bookings'
     | '/admin/enquiries'
     | '/admin/inventory'
     | '/admin/invoices'
+    | '/admin/login'
     | '/admin/owners'
     | '/admin/properties'
     | '/admin/quotes'
@@ -378,6 +410,7 @@ export interface FileRouteTypes {
     | '/admin/reports'
     | '/admin/settings'
     | '/admin/tasks'
+    | '/admin/users'
     | '/explore/booking'
     | '/explore/corporate'
     | '/explore/for-owners'
@@ -401,12 +434,14 @@ export interface FileRouteTypes {
     | '/companies'
     | '/explore'
     | '/login'
+    | '/register'
     | '/relocate'
     | '/stay-request'
     | '/admin/bookings'
     | '/admin/enquiries'
     | '/admin/inventory'
     | '/admin/invoices'
+    | '/admin/login'
     | '/admin/owners'
     | '/admin/properties'
     | '/admin/quotes'
@@ -414,6 +449,7 @@ export interface FileRouteTypes {
     | '/admin/reports'
     | '/admin/settings'
     | '/admin/tasks'
+    | '/admin/users'
     | '/explore/booking'
     | '/explore/corporate'
     | '/explore/for-owners'
@@ -438,6 +474,7 @@ export interface RootRouteChildren {
   CompaniesRoute: typeof CompaniesRoute
   ExploreRoute: typeof ExploreRouteWithChildren
   LoginRoute: typeof LoginRoute
+  RegisterRoute: typeof RegisterRoute
   RelocateRoute: typeof RelocateRoute
   StayRequestRoute: typeof StayRequestRoute
   JourneysSlugRoute: typeof JourneysSlugRoute
@@ -492,6 +529,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/register': {
+      id: '/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/relocate': {
       id: '/relocate'
       path: '/relocate'
@@ -541,6 +585,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminInvoicesRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/login': {
+      id: '/admin/login'
+      path: '/login'
+      fullPath: '/admin/login'
+      preLoaderRoute: typeof AdminLoginRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/owners': {
       id: '/admin/owners'
       path: '/owners'
@@ -588,6 +639,13 @@ declare module '@tanstack/react-router' {
       path: '/tasks'
       fullPath: '/admin/tasks'
       preLoaderRoute: typeof AdminTasksRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/users': {
+      id: '/admin/users'
+      path: '/users'
+      fullPath: '/admin/users'
+      preLoaderRoute: typeof AdminUsersRouteImport
       parentRoute: typeof AdminRoute
     }
     '/explore/': {
@@ -696,6 +754,7 @@ interface AdminRouteChildren {
   AdminEnquiriesRoute: typeof AdminEnquiriesRoute
   AdminInventoryRoute: typeof AdminInventoryRoute
   AdminInvoicesRoute: typeof AdminInvoicesRoute
+  AdminLoginRoute: typeof AdminLoginRoute
   AdminOwnersRoute: typeof AdminOwnersRoute
   AdminPropertiesRoute: typeof AdminPropertiesRoute
   AdminQuotesRoute: typeof AdminQuotesRoute
@@ -703,6 +762,7 @@ interface AdminRouteChildren {
   AdminReportsRoute: typeof AdminReportsRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminTasksRoute: typeof AdminTasksRoute
+  AdminUsersRoute: typeof AdminUsersRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
 
@@ -711,6 +771,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminEnquiriesRoute: AdminEnquiriesRoute,
   AdminInventoryRoute: AdminInventoryRoute,
   AdminInvoicesRoute: AdminInvoicesRoute,
+  AdminLoginRoute: AdminLoginRoute,
   AdminOwnersRoute: AdminOwnersRoute,
   AdminPropertiesRoute: AdminPropertiesRoute,
   AdminQuotesRoute: AdminQuotesRoute,
@@ -718,6 +779,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminReportsRoute: AdminReportsRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminTasksRoute: AdminTasksRoute,
+  AdminUsersRoute: AdminUsersRoute,
   AdminIndexRoute: AdminIndexRoute,
 }
 
@@ -755,6 +817,7 @@ const rootRouteChildren: RootRouteChildren = {
   CompaniesRoute: CompaniesRoute,
   ExploreRoute: ExploreRouteWithChildren,
   LoginRoute: LoginRoute,
+  RegisterRoute: RegisterRoute,
   RelocateRoute: RelocateRoute,
   StayRequestRoute: StayRequestRoute,
   JourneysSlugRoute: JourneysSlugRoute,

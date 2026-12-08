@@ -2,7 +2,7 @@
 
 ## Scope and approval
 
-MongoDB is Xplore’s only database. Development uses a dedicated, loopback-only MongoDB Community replica set and the `xplore_dev` database name. The canonical manifest names MongoDB Atlas as the production deployment target. Phase 1 records exactly 17 baseline collection names and six account roles. The [schema manifest](schema-manifest.json) is the canonical machine-readable proposal for fields, types, defaults, constraints and relationships. Its provisioning flag is false. A collection name in the baseline does not authorize a schema, collection, index or migration to be deployed.
+MongoDB is Xplore’s only database. Development uses a dedicated, loopback-only MongoDB Community replica set and the `xplore_dev` database name. The canonical manifest names MongoDB Atlas as the production deployment target. Phase 1 records exactly 17 baseline collection names and six account roles. The [schema manifest](schema-manifest.json) is the canonical machine-readable contract for fields, types, defaults, constraints and relationships. Phase 4 authorizes only `users`, `sessions` and `audit_events` on the local development replica set. The remaining 14 schemas are proposed. A collection name in the baseline does not authorize a schema, collection, index or migration to be deployed.
 
 The starting evidence is the database requirements and existing business functionality audits for branch `featsidyojit` at `89a3193`. The current frontend uses a sourced public catalogue, device-local customer preferences and plans, WhatsApp handoffs, and a browser-local operations and finance training workspace. Training roles, statuses, payments and reservations are not production records. No training or customer browser data is approved for import.
 
@@ -13,9 +13,9 @@ The starting evidence is the database requirements and existing business functio
 | External login UI | Customer, Property Owner | `users` and `sessions` |
 | Company login UI | Super Admin, Operator, Manager, Reviewer | `users` and `sessions` |
 
-The two login UIs use separate backend portal checks and one identity store. Super Admin creates and manages Property Owner, Operator, Manager and Reviewer accounts, assigns their permitted roles, issues temporary passwords, resets passwords and activates or deactivates accounts. This authority does not imply a finance, publication or customer account permission. Store only encoded password hashes. The proposed first-login flow consumes an expiring temporary credential into a restricted password-change session, then requires a permanent password before ordinary access. Verify the flow and delivery policy before implementation.
+The two login UIs use separate backend portal checks and one identity store. Super Admin creates and manages Property Owner, Operator, Manager and Reviewer accounts, assigns their permitted roles, issues temporary passwords, resets passwords and activates or deactivates accounts. This authority does not imply a finance, publication or customer account permission. Store only encoded password hashes. The first-login flow consumes a single-use temporary credential within 24 hours and grants a 10-minute password-change session. A permanent password is required before ordinary access. External sessions have a maximum of seven days and company sessions a maximum of 24 hours.
 
-Property Owner access must resolve a matching active `property_ownerships` grant. A completed checklist alone does not grant access. Customer private data requires a verified account link and approved projection. The detailed role matrix, registration and exact portal locations remain pending.
+Property Owner access must resolve a matching active `property_ownerships` grant. A completed checklist alone does not grant access. Customer private data requires a verified account link and approved projection. Local Customer registration and the two portal routes are implemented. Property Owner grants and live business permissions are pending.
 
 ## Storage boundaries
 
@@ -30,11 +30,11 @@ Property Owner access must resolve a matching active `property_ownerships` grant
 
 | Decision | Approval needed |
 | --- | --- |
-| identity | Approve login identifier and verification, one-role account policy, cross-portal identity and initial Super Admin bootstrap. |
-| registration | Approve Customer registration, recovery, profile persistence, historical enquiry linking and private customer access. |
+| identity | Approve production email verification and identity operations. |
+| registration | Approve recovery, profile persistence beyond identity, historical enquiry linking and private customer access. |
 | permissions | Approve the complete six-role permission matrix, staff scopes, grant authority and financial separation of duties. |
-| credentials | Approve temporary-password delivery, expiry, reset and restricted first-login flow, session deadlines, MFA and CSRF deployment policy. |
-| portals | Approve route locations, origin/cookie topology and access controls for the two required portal UIs. |
+| credentials | Approve production temporary-password delivery, MFA and CSRF deployment policy. |
+| portals | Approve production origin and cookie topology. |
 | ownership | Approve co-owners, grant/revoke authority, readiness prerequisites and what owners may see or edit. |
 | publication | Approve catalogue publishing authority, provenance review and transition from static sourced data. |
 | stock | Approve the room/bed overlap and physical stock policy, capacity limits and reservation count reconciliation. |

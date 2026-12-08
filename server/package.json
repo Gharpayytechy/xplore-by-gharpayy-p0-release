@@ -11,9 +11,13 @@
     "build": "tsc -p tsconfig.json",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "type-check": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test tests/*.test.mjs"
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "auth:provision": "node --env-file-if-exists=.env src/auth/local-admin.ts provision",
+    "auth:bootstrap": "node --env-file-if-exists=.env src/auth/local-admin.ts bootstrap",
+    "auth:recover": "node --env-file-if-exists=.env src/auth/local-admin.ts recover"
   },
   "dependencies": {
+    "@node-rs/argon2": "^2.2.2",
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "helmet": "^8.1.0",

@@ -68,7 +68,13 @@ test("the deployed manifest resolves to the canonical 17-collection baseline", (
     "settings",
     "audit_events",
   ]);
-  assert.equal(manifest.provisioningAuthorized, false);
+  assert.equal(manifest.provisioningAuthorized, true);
+  assert.deepEqual(
+    Object.entries(manifest.collections)
+      .filter(([, value]) => value.status === "approved")
+      .map(([name]) => name),
+    ["users", "sessions", "audit_events"],
+  );
   assert.ok(Object.isFrozen(manifest.collections.users.fields));
 });
 
@@ -103,7 +109,7 @@ test("missing, malformed and inconsistent manifests fail closed", () => {
       m.persistencePolicy.autoCreate = true;
     },
     (m) => {
-      m.provisioningAuthorized = true;
+      m.schemaStatus = "proposed-pending-approval";
     },
   ];
   for (const change of malformed) {
@@ -115,14 +121,14 @@ test("missing, malformed and inconsistent manifests fail closed", () => {
   }
 });
 
-test("actual manifest forbids provisioning, proposed schema registration and unknown collections", async () => {
+test("actual manifest restricts provisioning to approved authentication collections", async () => {
   const connection = mongoose.createConnection();
   try {
     const registry = createModelRegistry(connection, manifest);
     const schema = new mongoose.Schema({}, persistentSchemaOptions);
     assert.throws(() => registry.register("unexpected", schema), /outside the database allowlist/);
     assert.throws(() => registry.register("settings", schema), /pending approval/);
-    assert.throws(() => assertProvisioningAuthorized(manifest, "settings"), /not authorized/);
+    assert.throws(() => assertProvisioningAuthorized(manifest, "settings"), /pending approval/);
     assert.deepEqual(connection.modelNames(), []);
   } finally {
     await connection.destroy();
@@ -133,6 +139,7 @@ test("isolated approved fixture checks schema drift, duplicate models and disabl
   const candidate = structuredClone(manifest);
   candidate.status = "approved";
   candidate.schemaStatus = "approved";
+  candidate.provisioningAuthorized = false;
   const model = candidate.collections.settings;
   model.status = "approved";
   model.pending = [];

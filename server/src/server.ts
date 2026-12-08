@@ -1,4 +1,6 @@
 import { createServer } from "node:http";
+import { createAuthRouter } from "./auth/routes.ts";
+import { isLocalAuthDatabase } from "./auth/storage.ts";
 import { createApp } from "./app.ts";
 import { readConfig } from "./config/env.ts";
 import { createDatabase } from "./database/connection.ts";
@@ -6,9 +8,10 @@ import { loadSchemaManifest } from "./database/schema-manifest.ts";
 
 function start() {
   let config: ReturnType<typeof readConfig>;
+  let manifest: ReturnType<typeof loadSchemaManifest>;
   try {
     config = readConfig();
-    loadSchemaManifest();
+    manifest = loadSchemaManifest();
   } catch (error) {
     console.error(error instanceof Error ? error.message : "Invalid backend configuration.");
     process.exitCode = 1;
@@ -18,7 +21,16 @@ function start() {
   const database = createDatabase(config.database);
   let stopping = false;
   const server = createServer(
-    createApp(config.allowedOrigins, console.info, () => !stopping && database.isReady()),
+    createApp(
+      config.allowedOrigins,
+      console.info,
+      () => !stopping && database.isReady(),
+      createAuthRouter(
+        () => (isLocalAuthDatabase(config.database) ? database.getConnection() : undefined),
+        manifest,
+        config.allowedOrigins,
+      ),
+    ),
   );
   server.on("error", (error: NodeJS.ErrnoException) => {
     console.error(

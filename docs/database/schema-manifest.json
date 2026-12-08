@@ -2,9 +2,9 @@
   "manifestVersion": 1,
   "baselineCommit": "89a3193",
   "database": "MongoDB Atlas",
-  "status": "architecture-baseline-only",
-  "provisioningAuthorized": false,
-  "schemaStatus": "proposed-pending-approval",
+  "status": "approved",
+  "provisioningAuthorized": true,
+  "schemaStatus": "approved",
   "sources": [
     "Latest database requirements audit (conversation)",
     "Existing business functionality audit (conversation)",
@@ -465,15 +465,10 @@
   "collections": {
     "users": {
       "model": "User",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "Shared identity, staff assignments and account administration.",
       "lifecycle": "Deactivate without deleting historical references. Role, credential and activation changes are audited.",
-      "pending": [
-        "identity",
-        "registration",
-        "permissions",
-        "credentials"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",
@@ -615,6 +610,25 @@
           "purpose": "Account provisioning attribution.",
           "source": "Phase 1 requirements and database requirements audit (conversation)",
           "immutable": true
+        },
+        "mobile": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": true,
+          "default": null,
+          "validation": "International E.164 number, with Indian ten-digit input normalized to +91 at intake.",
+          "purpose": "Account contact number.",
+          "source": "Phase 4 approved account fields",
+          "sensitive": true
+        },
+        "emailVerified": {
+          "bsonType": "bool",
+          "mongooseType": "Boolean",
+          "required": true,
+          "default": false,
+          "validation": "False until a verified workflow records proof. Never editable through account management.",
+          "purpose": "Email verification state.",
+          "source": "Phase 4 approved authentication requirements"
         }
       },
       "relationships": [
@@ -644,18 +658,26 @@
           },
           "unique": false,
           "purpose": "Staff roster and status filter."
+        },
+        {
+          "name": "one_super_admin",
+          "keys": {
+            "role": 1
+          },
+          "unique": true,
+          "purpose": "Enforce single Super Admin bootstrap.",
+          "partialFilterExpression": {
+            "role": "Super Admin"
+          }
         }
       ]
     },
     "sessions": {
       "model": "Session",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "Revocable sessions for both login portals.",
       "lifecycle": "Reject expired or revoked sessions immediately; TTL asynchronously removes expired rows.",
-      "pending": [
-        "credentials",
-        "portals"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",
@@ -4222,14 +4244,10 @@
     },
     "audit_events": {
       "model": "AuditEvent",
-      "status": "proposed",
-      "purpose": "Append-only attribution and successful command replay.",
+      "status": "approved",
+      "purpose": "Append-only authentication and account-management history.",
       "lifecycle": "Never edit through application workflow. Retention and export policy require approval.",
-      "pending": [
-        "retention",
-        "permissions",
-        "limits"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",
@@ -4325,108 +4343,6 @@
           "purpose": "Safe change summary.",
           "source": "Phase 1 requirements and database requirements audit (conversation)",
           "immutable": true
-        },
-        "change.fromState": {
-          "bsonType": "string",
-          "mongooseType": "String",
-          "required": false,
-          "default": null,
-          "validation": "Approved safe state or reason codes.",
-          "purpose": "Transition summary.",
-          "source": "Phase 1 requirements and database requirements audit (conversation)",
-          "immutable": true
-        },
-        "change.toState": {
-          "bsonType": "string",
-          "mongooseType": "String",
-          "required": false,
-          "default": null,
-          "validation": "Approved safe state or reason codes.",
-          "purpose": "Transition summary.",
-          "source": "Phase 1 requirements and database requirements audit (conversation)",
-          "immutable": true
-        },
-        "change.reasonCode": {
-          "bsonType": "string",
-          "mongooseType": "String",
-          "required": false,
-          "default": null,
-          "validation": "Approved safe state or reason codes.",
-          "purpose": "Transition summary.",
-          "source": "Phase 1 requirements and database requirements audit (conversation)",
-          "immutable": true
-        },
-        "change.previousCheckOut": {
-          "bsonType": "string",
-          "mongooseType": "String",
-          "required": false,
-          "default": null,
-          "validation": "Strict Gregorian YYYY-MM-DD. Allowed only for extension audit.",
-          "purpose": "Extension history.",
-          "source": "src/features/admin/domain/model.ts",
-          "immutable": true
-        },
-        "change.newCheckOut": {
-          "bsonType": "string",
-          "mongooseType": "String",
-          "required": false,
-          "default": null,
-          "validation": "Strict Gregorian YYYY-MM-DD. Allowed only for extension audit.",
-          "purpose": "Extension history.",
-          "source": "src/features/admin/domain/model.ts",
-          "immutable": true
-        },
-        "commandKeyDigest": {
-          "bsonType": "string",
-          "mongooseType": "String",
-          "required": "conditional",
-          "default": null,
-          "validation": "Required pair for replayable successful staff command.",
-          "purpose": "Replay identity and payload check.",
-          "source": "Phase 1 requirements and database requirements audit (conversation)",
-          "immutable": true,
-          "sensitive": true
-        },
-        "payloadDigest": {
-          "bsonType": "string",
-          "mongooseType": "String",
-          "required": "conditional",
-          "default": null,
-          "validation": "Required pair for replayable successful staff command.",
-          "purpose": "Replay identity and payload check.",
-          "source": "Phase 1 requirements and database requirements audit (conversation)",
-          "immutable": true,
-          "sensitive": true
-        },
-        "result.entityId": {
-          "bsonType": "objectId",
-          "mongooseType": "Schema.Types.ObjectId",
-          "required": "conditional",
-          "default": null,
-          "validation": "Target included in stable replay acknowledgment.",
-          "purpose": "Replay result identity.",
-          "source": "Phase 1 requirements and database requirements audit (conversation)",
-          "immutable": true
-        },
-        "result.revision": {
-          "bsonType": "int",
-          "mongooseType": "Schema.Types.Int32",
-          "required": false,
-          "default": null,
-          "validation": "Positive if included.",
-          "purpose": "Replay revision.",
-          "source": "Phase 1 requirements and database requirements audit (conversation)",
-          "immutable": true
-        },
-        "result.status": {
-          "bsonType": "int",
-          "mongooseType": "Schema.Types.Int32",
-          "required": "conditional",
-          "default": null,
-          "validation": "HTTP acknowledgment for replayable successful command.",
-          "purpose": "Replay status.",
-          "source": "Phase 1 requirements and database requirements audit (conversation)",
-          "immutable": true
         }
       },
       "relationships": [
@@ -4443,13 +4359,6 @@
           "cardinality": "many-to-one",
           "required": "conditional",
           "lifecycle": "Require paired allowlisted entityType for targeted events; retain even after approved retention actions on targets."
-        },
-        {
-          "field": "result.entityId",
-          "target": "polymorphic",
-          "cardinality": "many-to-one",
-          "required": "conditional",
-          "lifecycle": "Acknowledgment points to the recorded audit target; no private response payload."
         }
       ],
       "indexes": [
@@ -4471,24 +4380,6 @@
           },
           "unique": false,
           "purpose": "Actor audit history."
-        },
-        {
-          "name": "command_replay_unique",
-          "keys": {
-            "actorUserId": 1,
-            "action": 1,
-            "commandKeyDigest": 1
-          },
-          "unique": true,
-          "purpose": "Guard exact successful staff command replay.",
-          "partialFilterExpression": {
-            "actorUserId": {
-              "$exists": true
-            },
-            "commandKeyDigest": {
-              "$exists": true
-            }
-          }
         }
       ]
     }
