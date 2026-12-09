@@ -1,9 +1,9 @@
+import { inventory } from "./catalogue-fixtures";
 import { QueryClient } from "@tanstack/react-query";
 import { createRouter, rootRouteId } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
 import { personas } from "@/features/explore/data/personas";
-import { inventory } from "@/features/explore/domain/inventory";
 import { routeTree } from "@/routeTree.gen";
 
 // Match routes without running loaders or rendering: loaders may need a server or

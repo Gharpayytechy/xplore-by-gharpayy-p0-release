@@ -1,8 +1,8 @@
+import { inventory } from "./catalogue-fixtures";
 import { canonicalListingUrl, cleanPropertyLink } from "@/config/public-handoffs";
 import {
   buildWhatsAppUrl,
   contactLink,
-  inventory,
   requestError,
   searchDefaults,
 } from "@/features/explore/domain/inventory";
@@ -123,7 +123,7 @@ describe("explicit WhatsApp handoff", () => {
       expect(s.monthlyTier).toBe("BASIC PLUS");
       expect(
         s.images.every((photo) =>
-          photo.matchedHeading.toLowerCase().replace(/\s+/g, " ").includes(s.name.toLowerCase()),
+          photo.matchedHeading?.toLowerCase().replace(/\s+/g, " ").includes(s.name.toLowerCase()),
         ),
       ).toBe(true);
     },

@@ -1,7 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { propertyCatalogueKey } from "@/features/explore/data/live-catalogue";
+import { localities } from "@/features/explore/domain/inventory";
 import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/features/auth/api";
 import { usePermissions } from "@/features/admin/live/commercial";
 import { useDebounced } from "@/features/admin/live/lookups";
@@ -11,9 +13,7 @@ import {
   Cell,
   EmptyState,
   Feedback,
-  Field,
   FormDialog,
-  FormGrid,
   LivePage,
   Loading,
   Pager,
@@ -22,251 +22,315 @@ import {
   Toolbar,
 } from "@/features/admin/live/ui";
 import { Choice } from "@/features/admin/live/choice";
+import { PropertyEditor, PropertyThumbnail } from "./property-editor";
+import {
+  propertyDraft,
+  propertyNotes,
+  propertyPayload,
+  staffPhotoUrl,
+  uploadPhoto,
+  type Property,
+  type PropertyDraft,
+} from "./property-form";
 
-type Property = {
-  _id: string;
-  publicId: string;
-  name: string;
-  locality: string;
-  zone?: string;
-  landmark?: string;
-  roomOptions: string[];
-  publishedFacts: string[];
-  state: "Draft" | "Review" | "Published";
-  archived?: boolean;
-  photos?: Array<Record<string, string>>;
-  provenance?: Array<Record<string, string>>;
-};
-type PropertyPayload = Omit<Property, "_id" | "archived">;
-type StateFilter = "" | Property["state"];
-
-const blank: PropertyPayload = {
-  publicId: "",
-  name: "",
-  locality: "",
-  zone: "",
-  landmark: "",
-  roomOptions: [],
-  publishedFacts: [],
-  state: "Draft",
-  photos: [],
-  provenance: [],
-};
 const states = ["Draft", "Review", "Published"] as const;
-const textFields = [
-  ["name", "Property name", true],
-  ["publicId", "Public ID", true],
-  ["locality", "Locality", true],
-  ["zone", "Zone", false],
-  ["landmark", "Landmark", false],
-] as const;
+type Action = "review" | "publish" | "return-to-draft" | "archive";
+const labels: Record<Action, string> = {
+  review: "Send to review",
+  publish: "Publish property",
+  "return-to-draft": "Return to draft",
+  archive: "Archive property",
+};
+const confirmation: Record<Action, string> = {
+  review: "The draft will be locked for editing while awaiting review.",
+  publish:
+    "Confirm the property information, sources, and every gallery image. Approved content becomes visible to customers.",
+  "return-to-draft":
+    "A published property and its photos will temporarily become unavailable to customers until published again.",
+  archive:
+    "This property will be removed from public and active staff listings. Historical records are retained.",
+};
 
 export function LivePropertiesPage() {
   const can = usePermissions();
+  const queryClient = useQueryClient();
   const [rows, setRows] = useState<Property[]>([]);
-  const [draft, setDraft] = useState<PropertyPayload | null>(null);
-  const [editingId, setEditingId] = useState<string>();
+  const [zones, setZones] = useState<string[]>([]);
+  const [draft, setDraft] = useState<PropertyDraft | null>(null);
+  const [editing, setEditing] = useState<Property>();
+  const [preview, setPreview] = useState<Property>();
+  const [pending, setPending] = useState<{ property: Property; action: Action }>();
+  const [approved, setApproved] = useState(false);
   const [query, setQuery] = useState("");
-  const [state, setState] = useState<StateFilter>("");
+  const [state, setState] = useState("");
+  const [locality, setLocality] = useState("");
+  const [localityOptions, setLocalityOptions] = useState<string[]>([...localities]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [formError, setFormError] = useState("");
   const [notice, setNotice] = useState("");
-  const [roomText, setRoomText] = useState("");
   const search = useDebounced(query);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
-  // A new search or state filter starts again from the first page.
-  useEffect(() => setPage(1), [search, state]);
+  const [refresh, setRefresh] = useState(0);
 
-  const load = useCallback(async () => {
-    try {
-      // Staff listing: every workflow state, searched and paged on the server.
-      const params = new URLSearchParams({ page: String(page) });
-      if (state) params.set("state", state);
-      if (search.trim()) params.set("search", search.trim());
-      const result = await api<{ properties: Property[]; hasMore: boolean }>(
-        `/staff/properties?${params.toString()}`,
-      );
-      setRows(result.properties);
-      setHasMore(result.hasMore);
-      setError("");
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Unable to load live properties.");
-    } finally {
-      setLoading(false);
-    }
-  }, [search, state, page]);
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams({ page: String(page) });
+        if (state) params.set("state", state);
+        if (locality) params.set("locality", locality);
+        if (search.trim()) params.set("search", search.trim());
+        const result = await api<{ properties: Property[]; hasMore: boolean }>(
+          `/staff/properties?${params}`,
+        );
+        if (signal.aborted) return;
+        setRows(result.properties);
+        setLocalityOptions((current) =>
+          [...new Set([...current, ...result.properties.map((row) => row.locality)])].sort(),
+        );
+        setHasMore(result.hasMore);
+        setError("");
+      } catch (e) {
+        if (!signal.aborted)
+          setError(e instanceof ApiError ? e.message : "Unable to load properties.");
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    },
+    [search, state, locality, page],
+  );
   useEffect(() => {
-    void load();
-  }, [load]);
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load, refresh]);
+  useEffect(() => {
+    let active = true;
+    void api<{ zones: string[]; localities: string[] }>("/staff/properties/options")
+      .then((options) => {
+        if (!active) return;
+        setZones(options.zones);
+        setLocalityOptions([...new Set([...localities, ...options.localities])].sort());
+      })
+      .catch(() => {
+        if (active) setError("Unable to load property options.");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
+  const open = (property?: Property) => {
+    setEditing(property);
+    setFormError("");
+    setDraft(propertyDraft(property));
+  };
   const save = async () => {
-    if (!draft || busy) return;
+    if (!draft || busy || uploadProgress !== null) return;
     setBusy(true);
     setFormError("");
     try {
-      const roomOptions = roomText
-        .split(",")
-        .map((v) => v.trim())
-        .filter(Boolean);
-      await api<Property>(
-        editingId ? `/properties/${editingId}` : "/properties",
-        editingId ? "PATCH" : "POST",
-        { ...draft, roomOptions },
+      const row = await api<Property>(
+        editing ? `/properties/${editing._id}` : "/properties",
+        editing ? "PATCH" : "POST",
+        propertyPayload(draft, editing),
       );
-      setDraft(null);
-      setEditingId(undefined);
-      setNotice(editingId ? "Property updated." : "Property created as a draft.");
-      await load();
+      if (!editing) {
+        setEditing(row);
+        setDraft(propertyDraft(row));
+        setNotice("Draft created. You can now add property images.");
+      } else {
+        setDraft(null);
+        setNotice("Property updated.");
+      }
+      setRefresh((current) => current + 1);
     } catch (e) {
-      setFormError(e instanceof ApiError ? e.message : "Unable to save property.");
+      setFormError(e instanceof Error ? e.message : "Unable to save property.");
     } finally {
       setBusy(false);
     }
   };
-  const transition = async (id: string, action: "review" | "publish" | "archive") => {
-    if (busy) return;
+  const upload = async (files: File[]) => {
+    if (!editing || !draft || uploadProgress !== null || !files.length) return;
+    if (draft.photos.length + files.length > 20) {
+      setFormError("A gallery can contain up to 20 images.");
+      return;
+    }
+    setUploadProgress(0);
+    setFormError("");
+    const errors: string[] = [];
+    for (const [index, file] of files.entries()) {
+      try {
+        if (
+          !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+          !file.size ||
+          file.size > 6 * 1024 * 1024
+        ) {
+          throw new Error("Choose a non-empty JPEG, PNG or WebP up to 6 MB.");
+        }
+        const { assetKey } = await uploadPhoto(editing, file, (progress) =>
+          setUploadProgress(Math.round((index * 100 + progress) / files.length)),
+        );
+        setDraft(
+          (current) =>
+            current && {
+              ...current,
+              photos: [
+                ...current.photos,
+                { assetKey, origin: "uploaded", alt: "", rightsConfirmed: true },
+              ],
+            },
+        );
+      } catch (e) {
+        errors.push(`${file.name} — ${e instanceof Error ? e.message : "Upload failed."}`);
+      }
+    }
+    setFormError(errors.join(" "));
+    setUploadProgress(null);
+  };
+
+  const start = (property: Property, action: Action) => {
+    setFormError("");
+    setApproved(false);
+    setPending({ property, action });
+  };
+  const perform = async () => {
+    if (!pending || busy) return;
     setBusy(true);
-    setError("");
+    setFormError("");
     try {
-      await api(`/properties/${id}/${action}`, "POST", {});
-      setNotice(
-        action === "review"
-          ? "Sent for review."
-          : action === "publish"
-            ? "Property published."
-            : "Property archived.",
-      );
-      await load();
+      await api(`/properties/${pending.property._id}/${pending.action}`, "POST", {
+        revision: pending.property.revision,
+        ...(pending.action === "publish" && approved && { approveUploadedPhotos: true }),
+      });
+      void queryClient.invalidateQueries({ queryKey: propertyCatalogueKey });
+      setNotice("Property workflow updated.");
+      setPending(undefined);
+      setRefresh((current) => current + 1);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Unable to update property.");
+      setFormError(e instanceof Error ? e.message : "Unable to update property.");
     } finally {
       setBusy(false);
     }
   };
-  const create = () => {
-    setEditingId(undefined);
-    setFormError("");
-    setRoomText("");
-    setDraft({ ...blank });
-  };
+  const needsApproval =
+    pending?.action === "publish" &&
+    pending.property.photos.some((photo) => photo.origin === "uploaded" && !photo.approvedAt);
 
   return (
     <LivePage
       title="Properties"
-      description="Database-backed property catalogue. Draft and review records stay internal until published."
+      description="Manage the property catalogue and review changes before publication."
       actions={
         can("properties.create") && (
-          <Button onClick={create}>
+          <Button onClick={() => open()}>
             <Plus /> Create property
           </Button>
         )
       }
     >
       <Toolbar>
-        <SearchBox value={query} onChange={setQuery} placeholder="Search by name or public ID" />
-        <label>
-          State
-          <Choice value={state} onChange={(e) => setState(e.target.value as StateFilter)}>
-            <option value="">All states</option>
-            {states.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </Choice>
-        </label>
+        <SearchBox
+          value={query}
+          onChange={(value) => {
+            setPage(1);
+            setQuery(value);
+          }}
+          placeholder="Search by name or public ID"
+        />
+        <Choice
+          aria-label="Status"
+          value={state}
+          onChange={(e) => {
+            setPage(1);
+            setState(e.target.value);
+          }}
+        >
+          <option value="">All statuses</option>
+          {states.map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </Choice>
+        <Choice
+          aria-label="Locality"
+          value={locality}
+          onChange={(e) => {
+            setPage(1);
+            setLocality(e.target.value);
+          }}
+        >
+          <option value="">All localities</option>
+          {localityOptions.map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </Choice>
       </Toolbar>
-      <Feedback error={error} notice={notice} onDismiss={() => (setError(""), setNotice(""))} />
+      <Feedback
+        error={error}
+        notice={notice}
+        onDismiss={() => {
+          setError("");
+          setNotice("");
+        }}
+      />
       {loading ? (
         <Loading label="Loading properties…" />
       ) : !rows.length ? (
         <EmptyState
-          title={query || state ? "No matching properties" : "No properties yet"}
+          title={query || state || locality ? "No matching properties" : "No properties yet"}
           description={
-            query || state
-              ? "Try a different search or state."
-              : "Create the first property to start the catalogue."
-          }
-          action={
-            !query &&
-            !state &&
-            can("properties.create") && (
-              <Button variant="outline" onClick={create}>
-                <Plus /> Create property
-              </Button>
-            )
+            query || state || locality
+              ? "Try a different search or filter."
+              : "Create the first draft to start the catalogue."
           }
         />
       ) : (
-        <Table headers={["Property", "Locality", "Room options", "State", ""]}>
+        <Table headers={["Photo", "Property", "Locality / zone", "Room types", "Status", ""]}>
           {rows.map((row) => (
             <tr key={row._id}>
+              <td>
+                <PropertyThumbnail property={row} />
+              </td>
               <td>
                 <Cell primary={row.name} secondary={row.publicId} />
               </td>
               <td>
-                <Cell
-                  primary={row.locality}
-                  secondary={[row.zone, row.landmark].filter(Boolean).join(" · ")}
-                />
+                <Cell primary={row.locality} secondary={row.zone} />
               </td>
-              <td>{row.roomOptions.length ? row.roomOptions.join(", ") : "—"}</td>
+              <td>{row.roomOptions.join(", ") || "—"}</td>
               <td>
                 <Badge>{row.state}</Badge>
               </td>
               <Actions>
-                {can("properties.edit") && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => {
-                      setEditingId(row._id);
-                      setFormError("");
-                      setRoomText(row.roomOptions.join(", "));
-                      setDraft({
-                        publicId: row.publicId,
-                        name: row.name,
-                        locality: row.locality,
-                        zone: row.zone ?? "",
-                        landmark: row.landmark ?? "",
-                        roomOptions: row.roomOptions,
-                        publishedFacts: row.publishedFacts,
-                        state: row.state,
-                        photos: row.photos ?? [],
-                        provenance: row.provenance ?? [],
-                      });
-                    }}
-                  >
+                <Button size="sm" variant="ghost" onClick={() => setPreview(row)}>
+                  Preview
+                </Button>
+                {row.state === "Draft" && can("properties.edit") && (
+                  <Button size="sm" variant="outline" onClick={() => open(row)}>
                     Edit
                   </Button>
                 )}
                 {row.state === "Draft" && can("properties.review") && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => void transition(row._id, "review")}
-                  >
-                    Send to review
+                  <Button size="sm" variant="outline" onClick={() => start(row, "review")}>
+                    Review
                   </Button>
                 )}
                 {row.state === "Review" && can("properties.publish") && (
-                  <Button
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => void transition(row._id, "publish")}
-                  >
+                  <Button size="sm" onClick={() => start(row, "publish")}>
                     Publish
                   </Button>
                 )}
-                {!row.archived && can("properties.archive") && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => void transition(row._id, "archive")}
-                  >
+                {row.state !== "Draft" && can("properties.publish") && (
+                  <Button size="sm" variant="outline" onClick={() => start(row, "return-to-draft")}>
+                    Return to draft
+                  </Button>
+                )}
+                {can("properties.archive") && (
+                  <Button size="sm" variant="ghost" onClick={() => start(row, "archive")}>
                     Archive
                   </Button>
                 )}
@@ -276,32 +340,143 @@ export function LivePropertiesPage() {
         </Table>
       )}
       {!loading && <Pager page={page} hasMore={hasMore} onPage={setPage} />}
-
       <FormDialog
-        open={draft !== null}
-        title={editingId ? "Edit property" : "Create property"}
-        description="New properties start as drafts and are not visible to customers."
+        open={Boolean(draft)}
+        wide
+        title={editing ? "Edit property" : "Create property"}
+        description="Draft changes stay private until a Super Admin publishes them."
         error={formError}
         busy={busy}
-        submitLabel={editingId ? "Save changes" : "Create property"}
-        onClose={() => setDraft(null)}
+        disabled={uploadProgress !== null}
+        onClose={() => {
+          if (!busy && uploadProgress === null) setDraft(null);
+        }}
         onSubmit={() => void save()}
+        submitLabel={editing ? "Save changes" : "Save draft"}
       >
         {draft && (
-          <FormGrid>
-            {textFields.map(([key, label, required]) => (
-              <Field key={key} label={required ? label : `${label} (optional)`}>
-                <Input
-                  value={draft[key] ?? ""}
-                  required={required}
-                  onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
-                />
-              </Field>
-            ))}
-            <Field label="Room options" hint="Separate options with commas." wide>
-              <Input value={roomText} onChange={(e) => setRoomText(e.target.value)} />
-            </Field>
-          </FormGrid>
+          <PropertyEditor
+            key={editing?._id ?? "new"}
+            draft={draft}
+            onChange={setDraft}
+            property={editing}
+            zones={zones}
+            localityOptions={localityOptions}
+            onUpload={(files) => void upload(files)}
+            uploadProgress={uploadProgress}
+          />
+        )}
+      </FormDialog>
+      <FormDialog
+        open={Boolean(preview)}
+        wide
+        title={preview?.name ?? "Property preview"}
+        description={
+          preview &&
+          `${preview.locality}${preview.zone ? ` · ${preview.zone}` : ""} · ${preview.state}`
+        }
+        onClose={() => setPreview(undefined)}
+      >
+        {preview && (
+          <>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {preview.photos.map((photo) => (
+                <figure key={photo.assetKey} className="min-w-0">
+                  <img
+                    className="aspect-video w-full rounded object-cover"
+                    src={staffPhotoUrl(preview, photo)}
+                    alt={photo.alt}
+                  />
+                  <figcaption className="mt-1 break-words text-xs text-muted-foreground">
+                    {photo.origin === "uploaded"
+                      ? photo.approvedAt
+                        ? "Approved upload"
+                        : "Upload awaiting approval · publication rights confirmed"
+                      : [photo.matchedHeading, photo.verifiedOn, photo.sourceUrl]
+                          .filter(Boolean)
+                          .join(" · ")}
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+            <dl className="mt-4 space-y-3 text-sm">
+              <div>
+                <dt className="font-medium">Room types</dt>
+                <dd>{preview.roomOptions.join(", ") || "—"}</dd>
+              </div>
+              {[
+                ["Landmark", preview.landmark],
+                ["Monthly tier", preview.monthlyTier],
+                [
+                  "Stay guidance (months)",
+                  preview.publishedStayMonths &&
+                    `${preview.publishedStayMonths.min}–${preview.publishedStayMonths.max}`,
+                ],
+                [
+                  "Monthly guidance (INR)",
+                  preview.monthlyBand &&
+                    `${Number(preview.monthlyBand.minPaise) / 100}–${Number(preview.monthlyBand.maxPaise) / 100}`,
+                ],
+                ["Property facts", preview.publishedFacts.join(" · ")],
+                ["Property source", preview.sourceUrl],
+                ["Source retrieval date", preview.retrievedOn],
+                ...propertyNotes.map(([key, label]) => [label, preview[key]]),
+              ].map(
+                ([label, value]) =>
+                  value && (
+                    <div key={label}>
+                      <dt className="font-medium">{label}</dt>
+                      <dd className="whitespace-pre-wrap break-words">{value}</dd>
+                    </div>
+                  ),
+              )}
+            </dl>
+            {!!preview.provenance.length && (
+              <ul
+                aria-label="Field evidence"
+                className="mt-4 space-y-1 text-sm text-muted-foreground"
+              >
+                {preview.provenance.map((entry) => (
+                  <li className="break-words" key={entry.field}>
+                    {[entry.field, entry.checkedOn, entry.sourceUrl, entry.note]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </FormDialog>
+      <FormDialog
+        open={Boolean(pending)}
+        title={pending ? labels[pending.action] : "Update property"}
+        description={
+          pending?.action === "publish"
+            ? pending.property.verification?.origin === "manual" || !pending.property.sourceUrl
+              ? "Manual property: Super Admin verification is recorded by the server during publication. Uploaded images must also be approved."
+              : "Imported property: trusted source URL and dated evidence are required. Uploaded images must also be approved."
+            : pending && confirmation[pending.action]
+        }
+        error={formError}
+        busy={busy}
+        disabled={Boolean(needsApproval && !approved)}
+        onClose={() => {
+          if (!busy) setPending(undefined);
+        }}
+        onSubmit={() => void perform()}
+        submitLabel={pending ? labels[pending.action] : undefined}
+      >
+        <p className="font-medium">{pending?.property.name}</p>
+        {needsApproval && (
+          <label className="mt-3 flex gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={approved}
+              onChange={(event) => setApproved(event.target.checked)}
+            />
+            I reviewed the uploaded images and approve them for public display.
+          </label>
         )}
       </FormDialog>
     </LivePage>

@@ -24,3 +24,9 @@ const byKey = new Map(
 export function propertyPhotoUrl(propertyId: string, photoNumber: number): string {
   return byKey.get(`${propertyId}/${photoNumber}`) ?? "";
 }
+
+/** MongoDB preserves the importer's property-scoped photo keys. */
+export function bundledPropertyPhoto(publicId: string, assetKey: string): string {
+  const match = assetKey.match(/^([^/]+)\/photo-(\d+)$/);
+  return match?.[1] === publicId ? propertyPhotoUrl(publicId, Number(match[2])) : "";
+}

@@ -2,13 +2,24 @@ import { describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { propertyCatalogue } from "@/features/explore/data/catalogue";
-import { propertyPhotoUrl } from "@/features/explore/data/property-photos";
+import { bundledPropertyPhoto, propertyPhotoUrl } from "@/features/explore/data/property-photos";
 
 const photos = propertyCatalogue.flatMap((property) =>
   property.images.map((image) => ({ property, image })),
 );
 
 describe("property photo resolution", () => {
+  it("resolves each imported MongoDB key to its own bundled photograph", () => {
+    for (const property of propertyCatalogue) {
+      property.images.forEach((photo, index) => {
+        expect(bundledPropertyPhoto(property.id, `${property.id}/photo-${index + 1}`)).toBe(
+          photo.url,
+        );
+      });
+    }
+    expect(bundledPropertyPhoto("bell-coed", "bellavent-coed/photo-1")).toBe("");
+  });
+
   it("preserves the 12 distinct public import IDs and their catalogue provenance", () => {
     expect(propertyCatalogue.map(({ id }) => id).sort()).toEqual([
       "bell-coed",

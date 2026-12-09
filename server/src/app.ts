@@ -41,7 +41,11 @@ export function createApp(
   );
 
   app.use((req, _res, next) => {
-    if (req.is("application/json") === false && req.get("content-length") !== "0") {
+    if (
+      !/^\/api\/v1\/staff\/properties\/[a-f0-9]{24}\/photos$/.test(req.path) &&
+      req.is("application/json") === false &&
+      req.get("content-length") !== "0"
+    ) {
       next(new HttpError("UNSUPPORTED_MEDIA_TYPE"));
       return;
     }

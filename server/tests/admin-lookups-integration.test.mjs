@@ -3,6 +3,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import sharp from "sharp";
+import { filePropertyMediaStorage } from "../dist/property/media.js";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { test } from "node:test";
@@ -58,12 +63,19 @@ test(
       .asPromise();
     const origin = "http://localhost:8080";
     const origins = new Set([origin]);
+    const mediaRoot = await mkdtemp(join(tmpdir(), "xplore-property-media-test-"));
+    t.after(() => rm(mediaRoot, { recursive: true, force: true }));
     const server = createServer(
       createApp(
         origins,
         () => {},
         () => false,
-        createAuthRouter(() => connection, loadSchemaManifest(), origins),
+        createAuthRouter(
+          () => connection,
+          loadSchemaManifest(),
+          origins,
+          filePropertyMediaStorage(mediaRoot),
+        ),
       ),
     );
     try {
@@ -138,27 +150,31 @@ test(
       const anon = as(undefined);
 
       // 1. Public property scope.
-      const make = (i, state) =>
-        A.post("/properties", {
-          publicId: `synthetic-${state.toLowerCase()}-${String(i).padStart(2, "0")}`,
-          name: `${state} Home ${String(i).padStart(2, "0")}`,
-          locality: "Test",
-          roomOptions: ["Room"],
-          publishedFacts: [],
-          photos: [],
-          provenance: [],
-          state,
+      const payload = (name) => ({
+        name,
+        locality: "Test",
+        roomOptions: ["Room"],
+        sourceUrl: "https://www.gharpayy.com/test",
+        retrievedOn: "2026-01-01",
+      });
+      const make = async (i, state) => {
+        const name = `${state} Home ${String(i).padStart(2, "0")}`;
+        const draft = await S.post("/properties", payload(name));
+        assert.equal(draft.state, "Draft");
+        if (state === "Draft") return draft;
+        const review = await S.post(`/properties/${draft._id}/review`, {
+          revision: draft.revision,
         });
+        if (state === "Review") return review;
+        return A.post(`/properties/${draft._id}/publish`, { revision: review.revision });
+      };
       const published = [];
       for (let i = 0; i < 27; i++) published.push(await make(i, "Published"));
       const draft = await make(0, "Draft");
       const review = await make(0, "Review");
-      await connection.db
-        .collection("properties")
-        .updateOne(
-          { _id: new mongoose.Types.ObjectId(published[26]._id) },
-          { $set: { archived: true } },
-        );
+      await A.post(`/properties/${published[26]._id}/archive`, {
+        revision: published[26].revision,
+      });
 
       const p1 = await anon.get("/properties");
       const p2 = await anon.get("/properties?page=2");
@@ -198,6 +214,156 @@ test(
       assert.equal(resolved.properties.length, 2);
       await A.get("/staff/properties?ids=not-an-id", 400);
       await A.get("/staff/properties?state=Archived", 400);
+
+      // Property mutations, media and revision checks use the same normal entry points.
+      await S.post("/properties", { ...payload("Bypass"), state: "Published" }, 400);
+      await S.post("/properties", { ...payload("Bypass"), publicId: "manual" }, 400);
+      const first = await S.post("/properties", payload("Duplicate Name"));
+      const second = await S.post("/properties", payload("Duplicate Name"));
+      assert.equal(first.publicId, "duplicate-name");
+      assert.notEqual(second.publicId, first.publicId);
+      const endpoint = `/properties/${first._id}`;
+      await S.patch(endpoint, { revision: first.revision, state: "Published" }, 400);
+      await A.post(`${endpoint}/publish`, { revision: first.revision }, 409);
+      await S.patch(
+        endpoint,
+        { revision: first.revision, photos: [{ assetKey: "another/photo-1", alt: "Borrowed" }] },
+        400,
+      );
+      const race = await Promise.all(
+        ["Edit A", "Edit B"].map((name) =>
+          raw(endpoint, {
+            method: "PATCH",
+            cookie: admin,
+            body: { revision: first.revision, name },
+          }),
+        ),
+      );
+      assert.deepEqual(race.map((response) => response.status).sort(), [200, 409]);
+      const latest = (await S.get(`/staff/properties?ids=${first._id}`)).properties[0];
+      const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: "red" } })
+        .png()
+        .toBuffer();
+      const upload = (body, mime = "image/png", cookie = admin) =>
+        fetch(`${base}/staff/properties/${first._id}/photos`, {
+          method: "POST",
+          body,
+          headers: { Cookie: cookie, Origin: origin, "X-Xplore-CSRF": "1", "Content-Type": mime },
+        });
+      assert.equal((await upload(Buffer.from("invalid image"))).status, 400);
+      assert.equal((await upload(png, "image/jpeg")).status, 400);
+      const wide = await sharp({
+        create: { width: 8001, height: 1, channels: 3, background: "red" },
+      })
+        .png()
+        .toBuffer();
+      assert.equal((await upload(wide)).status, 400);
+      assert.equal((await upload(Buffer.alloc(6 * 1024 * 1024 + 1))).status, 413);
+      const sendPhoto = async () => {
+        const uploaded = await upload(png);
+        assert.equal(uploaded.status, 200, await uploaded.clone().text());
+        return (await uploaded.json()).data.assetKey;
+      };
+      const keyA = await sendPhoto();
+      await S.patch(
+        endpoint,
+        {
+          revision: latest.revision,
+          photos: [{ assetKey: keyA, alt: "Different uploader", rightsConfirmed: true }],
+        },
+        400,
+      );
+      const keyB = await sendPhoto();
+      const staffMedia = `/staff/properties/${first._id}/photos/${keyA}`;
+      const publicMedia = `/catalogue/${first.publicId}/media/${keyA}`;
+      await anon.get(staffMedia, 401);
+      const preview = await raw(staffMedia, { cookie: admin });
+      assert.equal(preview.status, 200);
+      assert.equal(
+        (await sharp(Buffer.from(await preview.arrayBuffer())).metadata()).format,
+        "webp",
+      );
+      await anon.get(publicMedia, 404);
+      const gallery = [keyB, keyA].map((assetKey, index) => ({
+        assetKey,
+        alt: `Image ${index}`,
+        rightsConfirmed: true,
+      }));
+      const saved = await A.patch(endpoint, {
+        revision: latest.revision,
+        photos: gallery,
+        amenityNotes: "Synthetic amenity",
+        monthlyBand: { minPaise: 105050, maxPaise: 120000 },
+      });
+      assert.equal(saved.photos[0].assetKey, keyB);
+      assert.equal(saved.photos[0].sourceUrl, undefined);
+      const removed = await S.patch(endpoint, { revision: saved.revision, photos: [gallery[1]] });
+      assert.deepEqual(
+        removed.photos.map((photo) => photo.assetKey),
+        [keyA],
+      );
+      const submitted = await S.post(`${endpoint}/review`, { revision: removed.revision });
+      await S.patch(endpoint, { revision: submitted.revision, name: "Bypass" }, 409);
+      await A.post(`${endpoint}/publish`, { revision: submitted.revision }, 400);
+      const approved = await A.post(`${endpoint}/publish`, {
+        revision: submitted.revision,
+        approveUploadedPhotos: true,
+      });
+      const customerProperty = await anon.get(`/catalogue/${first.publicId}`);
+      assert.deepEqual(customerProperty.photos, [
+        { origin: "uploaded", assetKey: keyA, alt: "Image 1" },
+      ]);
+      assert.equal(customerProperty._id, undefined);
+      assert.equal(customerProperty.revision, undefined);
+      assert.equal(customerProperty.provenance, undefined);
+      assert.equal(customerProperty.monthlyBand.minPaise, "105050");
+      assert.equal((await raw(publicMedia)).status, 200);
+      await S.patch(endpoint, { revision: approved.revision, name: "Bypass" }, 409);
+      await S.post(`${endpoint}/return-to-draft`, { revision: approved.revision }, 403);
+      const unit = await S.post("/units", {
+        propertyId: first._id,
+        code: "D1",
+        name: "Dependency",
+        roomType: "Room",
+        kind: "Room",
+        capacity: 1,
+      });
+      const active = (await A.get(`/staff/properties?ids=${first._id}`)).properties[0];
+      await A.post(`${endpoint}/archive`, { revision: active.revision }, 409);
+      await A.post(`/units/${unit._id}/archive`, {});
+      const returned = await A.post(`${endpoint}/return-to-draft`, { revision: active.revision });
+      await anon.get(publicMedia, 404);
+      await anon.get(`/catalogue/${first.publicId}`, 404);
+      await A.post(`${endpoint}/archive`, { revision: returned.revision });
+      const actions = await connection.db.collection("audit_events").distinct("action", {
+        entityType: "properties",
+        entityId: new mongoose.Types.ObjectId(first._id),
+      });
+      for (const action of ["create", "edit", "review", "publish", "return-to-draft", "archive"]) {
+        assert.ok(actions.includes(`property.${action}`), `missing audit event for ${action}`);
+      }
+
+      const archiveRace = await A.post("/properties", payload("Archive race"));
+      const dependencyRace = await Promise.all([
+        raw(`/properties/${archiveRace._id}/archive`, {
+          method: "POST",
+          cookie: admin,
+          body: { revision: archiveRace.revision },
+        }),
+        raw("/units", {
+          method: "POST",
+          cookie: admin,
+          body: {
+            propertyId: archiveRace._id,
+            code: "RACE",
+            name: "Race unit",
+            roomType: "Room",
+            kind: "Room",
+            capacity: 1,
+          },
+        }),
+      ]);
+      assert.deepEqual(dependencyRace.map((response) => response.status).sort(), [200, 409]);
 
       // 2. Owner linking.
       const ownerUser = async (email, mobile) =>

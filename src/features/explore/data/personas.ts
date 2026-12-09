@@ -1,6 +1,9 @@
 import {
   clampNights,
-  inventory,
+  destinations,
+  filterStays,
+  localityRows,
+  type Stay,
   searchDefaults,
   type SearchValues,
 } from "@/features/explore/domain/inventory";
@@ -22,7 +25,6 @@ export interface Persona {
   type: string;
   amenities: string[];
   collection: string;
-  inventoryIds: string[];
   priority?: boolean;
 }
 
@@ -47,7 +49,6 @@ const journeyDefinitions: Persona[] = [
     type: "All stays",
     amenities: ["WiFi", "Workspace"],
     collection: "",
-    inventoryIds: ["bellavent-coed", "bell-coed"],
     priority: true,
   },
   {
@@ -69,7 +70,6 @@ const journeyDefinitions: Persona[] = [
     type: "All stays",
     amenities: ["WiFi", "Workspace"],
     collection: "Interns",
-    inventoryIds: ["bellavent-coed", "sjr-affo-coed"],
     priority: true,
   },
   {
@@ -91,7 +91,6 @@ const journeyDefinitions: Persona[] = [
     type: "All stays",
     amenities: ["WiFi", "Workspace"],
     collection: "",
-    inventoryIds: ["korve-coed", "cool-coed-balcony"],
   },
   {
     slug: "project-assignment",
@@ -109,7 +108,6 @@ const journeyDefinitions: Persona[] = [
     type: "Serviced apartment",
     amenities: ["WiFi", "Workspace", "Kitchen"],
     collection: "Project teams",
-    inventoryIds: ["snow-luxe", "whit-coed"],
   },
   {
     slug: "remote-worker",
@@ -130,7 +128,6 @@ const journeyDefinitions: Persona[] = [
     type: "All stays",
     amenities: ["WiFi", "Workspace", "Laundry"],
     collection: "",
-    inventoryIds: ["korve-coed", "cool-coed-balcony"],
   },
   {
     slug: "business-visitor",
@@ -151,7 +148,6 @@ const journeyDefinitions: Persona[] = [
     type: "All stays",
     amenities: ["WiFi", "Workspace"],
     collection: "",
-    inventoryIds: [],
   },
   {
     slug: "house-hunting",
@@ -172,7 +168,6 @@ const journeyDefinitions: Persona[] = [
     type: "All stays",
     amenities: ["Kitchen", "Laundry"],
     collection: "Relocation",
-    inventoryIds: ["korve-coed", "jack-coed"],
   },
   {
     slug: "between-homes",
@@ -193,7 +188,6 @@ const journeyDefinitions: Persona[] = [
     type: "All stays",
     amenities: ["Kitchen", "Laundry"],
     collection: "Monthly living",
-    inventoryIds: [],
   },
   {
     slug: "family-visit",
@@ -210,7 +204,6 @@ const journeyDefinitions: Persona[] = [
     type: "Entire home",
     amenities: ["Kitchen", "Laundry"],
     collection: "",
-    inventoryIds: [],
   },
   {
     slug: "caregiver-visitor",
@@ -232,7 +225,6 @@ const journeyDefinitions: Persona[] = [
     type: "All stays",
     amenities: ["Kitchen", "Laundry"],
     collection: "",
-    inventoryIds: [],
   },
   {
     slug: "returning-expat",
@@ -254,7 +246,6 @@ const journeyDefinitions: Persona[] = [
     type: "All stays",
     amenities: ["WiFi", "Kitchen", "Laundry"],
     collection: "Relocation",
-    inventoryIds: ["korve-coed", "jack-coed"],
   },
   {
     slug: "extended-leisure",
@@ -275,30 +266,25 @@ const journeyDefinitions: Persona[] = [
     type: "All stays",
     amenities: ["Kitchen", "Laundry"],
     collection: "",
-    inventoryIds: ["korve-coed", "cool-coed-balcony"],
   },
 ];
 
 export const personas: Persona[] = journeyDefinitions.map((persona) => {
-  const locality =
-    persona.q === "RMZ Ecoworld"
-      ? "Bellandur"
-      : persona.q === "ITPL"
-        ? "Whitefield"
-        : persona.q === "Christ University"
-          ? "Koramangala"
-          : persona.q === "Manyata Tech Park"
-            ? "Manyata"
-            : persona.q;
-  const matches = inventory.filter((stay) => stay.locality === locality);
   return {
     ...persona,
     type: "All stays",
     collection: "",
     suggestedNights: clampNights(persona.suggestedNights),
-    inventoryIds: matches.slice(0, 3).map((stay) => stay.id),
   };
 });
+
+export function personaStays(persona: Persona, properties: readonly Stay[]) {
+  const search = { ...searchDefaults, q: persona.q };
+  const matches = filterStays(search, properties).slice(0, 3);
+  if (matches.length) return matches;
+  const locality = destinations.find((item) => item.name === persona.q)?.locality ?? persona.q;
+  return localityRows.filter((item) => item.locality === locality);
+}
 
 export function getPersona(slug: string) {
   return personas.find((persona) => persona.slug === slug);

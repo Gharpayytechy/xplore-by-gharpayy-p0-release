@@ -20,16 +20,16 @@ export function PropertyPhoto({
   className?: string;
   loading?: "lazy" | "eager";
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState("");
   const photo = stay.images[0];
-  return photo?.url && !failed ? (
+  return photo?.url && failedUrl !== photo.url ? (
     <img
       className={className}
       src={photo.url}
-      alt={`${stay.name} — photo published by Gharpayy`}
+      alt={photo.alt || `${stay.name} — property photo`}
       loading={loading}
       decoding="async"
-      onError={() => setFailed(true)}
+      onError={() => setFailedUrl(photo.url)}
     />
   ) : (
     <div className={`no-photo ${className}`}>
@@ -86,7 +86,7 @@ export function StayCard({ stay, search = searchDefaults }: { stay: Stay; search
             {stay.monthlyBand ? (
               <>
                 <strong>
-                  {money(stay.monthlyBand[0])}–{money(stay.monthlyBand[1])}
+                  {money(stay.monthlyBand[0], 2)}–{money(stay.monthlyBand[1], 2)}
                 </strong>
                 <span> / month · PG guidance</span>
                 <small>Not an exact xplore quote</small>

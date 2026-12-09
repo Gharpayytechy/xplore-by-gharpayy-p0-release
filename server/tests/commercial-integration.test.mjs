@@ -211,14 +211,11 @@ test(
 
       // Fixtures: one property, a room with one child bed, confirmed availability, enquiries.
       const property = await A.post("/properties", {
-        publicId: "synthetic-property",
         name: "Synthetic Property",
         locality: "Test",
         roomOptions: ["Room"],
         publishedFacts: [],
-        photos: [],
         provenance: [],
-        state: "Draft",
       });
       const room = await A.post("/units", {
         propertyId: property._id,
@@ -1106,14 +1103,11 @@ test(
         role: "Super Admin",
       });
       const property = await call("/properties", 200, "POST", {
-        publicId: "p",
         name: "P",
         locality: "L",
         roomOptions: [],
         publishedFacts: [],
-        photos: [],
         provenance: [],
-        state: "Draft",
       });
       const unit = await call("/units", 200, "POST", {
         propertyId: property._id,

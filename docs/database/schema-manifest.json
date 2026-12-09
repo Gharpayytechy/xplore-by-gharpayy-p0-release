@@ -10,47 +10,21 @@
     "Existing business functionality audit (conversation)",
     "Phase 1 collection and role baseline (conversation)"
   ],
-  "roles": [
-    "Customer",
-    "Property Owner",
-    "Super Admin",
-    "Staff"
-  ],
+  "roles": ["Customer", "Property Owner", "Super Admin", "Staff"],
   "portals": {
     "External": {
-      "roles": [
-        "Customer",
-        "Property Owner"
-      ],
+      "roles": ["Customer", "Property Owner"],
       "ui": "separate external login UI",
-      "collections": [
-        "users",
-        "sessions"
-      ]
+      "collections": ["users", "sessions"]
     },
     "Company": {
-      "roles": [
-        "Super Admin",
-        "Staff"
-      ],
+      "roles": ["Super Admin", "Staff"],
       "ui": "separate company login UI",
-      "collections": [
-        "users",
-        "sessions"
-      ]
+      "collections": ["users", "sessions"]
     }
   },
-  "superAdminManagedRoles": [
-    "Property Owner",
-    "Staff"
-  ],
-  "superAdminAccountActions": [
-    "create",
-    "assignRole",
-    "resetPassword",
-    "activate",
-    "deactivate"
-  ],
+  "superAdminManagedRoles": ["Property Owner", "Staff"],
+  "superAdminAccountActions": ["create", "assignRole", "resetPassword", "activate", "deactivate"],
   "persistencePolicy": {
     "strict": "throw",
     "autoCreate": false,
@@ -180,11 +154,7 @@
         "validation": "Allowed values listed in enum.",
         "purpose": "Pricing basis.",
         "source": "src/features/finance/domain/finance-schema.ts",
-        "enum": [
-          "Nightly",
-          "Package",
-          "Custom"
-        ]
+        "enum": ["Nightly", "Package", "Custom"]
       },
       "appliedRates": {
         "bsonType": "array",
@@ -230,12 +200,7 @@
         "validation": "Allowed values listed in enum.",
         "purpose": "Historical rate classification.",
         "source": "src/features/finance/domain/finance-schema.ts",
-        "enum": [
-          "Base",
-          "Weekday",
-          "Weekend",
-          "Seasonal"
-        ]
+        "enum": ["Base", "Weekday", "Weekend", "Seasonal"]
       },
       "appliedRates[].amountPaise": {
         "bsonType": "long",
@@ -466,7 +431,7 @@
         "_id": {
           "bsonType": "objectId",
           "mongooseType": "Schema.Types.ObjectId",
-          "required": true,
+          "required": false,
           "default": "generated ObjectId",
           "validation": "Unique within collection.",
           "purpose": "Record identity.",
@@ -528,12 +493,7 @@
           "validation": "Exactly the root roles enum; server assigned.",
           "purpose": "Account role.",
           "source": "Phase 1 requirements and database requirements audit (conversation)",
-          "enum": [
-            "Customer",
-            "Property Owner",
-            "Super Admin",
-            "Staff"
-          ]
+          "enum": ["Customer", "Property Owner", "Super Admin", "Staff"]
         },
         "status": {
           "bsonType": "string",
@@ -543,11 +503,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Account access state.",
           "source": "Phase 1 requirements and database requirements audit (conversation)",
-          "enum": [
-            "Pending",
-            "Active",
-            "Inactive"
-          ]
+          "enum": ["Pending", "Active", "Inactive"]
         },
         "passwordHash": {
           "bsonType": "string",
@@ -567,12 +523,7 @@
           "validation": "Allowed values listed in enum. Only guarded credential transitions; ChangePending has no usable password hash.",
           "purpose": "Credential lifecycle.",
           "source": "Phase 1 requirements and database requirements audit (conversation)",
-          "enum": [
-            "Unset",
-            "Temporary",
-            "ChangePending",
-            "Permanent"
-          ]
+          "enum": ["Unset", "Temporary", "ChangePending", "Permanent"]
         },
         "temporaryPasswordExpiresAt": {
           "bsonType": "date",
@@ -738,10 +689,7 @@
           "purpose": "Portal boundary.",
           "source": "Phase 1 requirements and database requirements audit (conversation)",
           "immutable": true,
-          "enum": [
-            "External",
-            "Company"
-          ]
+          "enum": ["External", "Company"]
         },
         "purpose": {
           "bsonType": "string",
@@ -752,10 +700,7 @@
           "purpose": "Session capability boundary.",
           "source": "Phase 1 requirements and database requirements audit (conversation)",
           "immutable": true,
-          "enum": [
-            "Full",
-            "PasswordChange"
-          ]
+          "enum": ["Full", "PasswordChange"]
         },
         "expiresAt": {
           "bsonType": "date",
@@ -1049,12 +994,40 @@
           "purpose": "Source retrieval date.",
           "source": "src/features/explore/data/catalogue.ts"
         },
+        "verification.origin": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": "imported",
+          "validation": "Either imported or manual; server assigned.",
+          "purpose": "Property provenance origin.",
+          "source": "Approved origin-aware property verification extension",
+          "enum": ["imported", "manual"]
+        },
+        "verification.verifiedByUserId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required for manual publication and server assigned to the Super Admin actor.",
+          "purpose": "Manual verification actor.",
+          "source": "Approved origin-aware property verification extension"
+        },
+        "verification.verifiedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required for manual publication and server generated.",
+          "purpose": "Manual verification instant.",
+          "source": "Approved origin-aware property verification extension"
+        },
         "photos": {
           "bsonType": "array",
           "mongooseType": "[Schema]",
           "required": true,
           "default": [],
-          "validation": "Bounded; property-owned distinct asset keys; no binary or base64.",
+          "validation": "Ordered gallery of property-owned distinct asset keys; no binary or base64. Each entry conforms to the sourced or uploaded provenance shape.",
           "purpose": "Property gallery.",
           "source": "src/features/explore/data/catalogue.ts"
         },
@@ -1063,7 +1036,7 @@
           "mongooseType": "String",
           "required": true,
           "default": null,
-          "validation": "Bounded; verified property provenance; HTTPS source.",
+          "validation": "Required for both sourced and uploaded photographs.",
           "purpose": "Asset and provenance.",
           "source": "src/features/explore/data/catalogue.ts"
         },
@@ -1072,36 +1045,82 @@
           "mongooseType": "String",
           "required": true,
           "default": null,
-          "validation": "Bounded; verified property provenance; HTTPS source.",
+          "validation": "Required for both sourced and uploaded photographs.",
           "purpose": "Asset and provenance.",
           "source": "src/features/explore/data/catalogue.ts"
         },
         "photos[].sourceUrl": {
           "bsonType": "string",
           "mongooseType": "String",
-          "required": true,
+          "required": "conditional",
           "default": null,
-          "validation": "Bounded; verified property provenance; HTTPS source.",
+          "validation": "Required only for sourced photographs; use genuine property-specific evidence.",
           "purpose": "Asset and provenance.",
           "source": "src/features/explore/data/catalogue.ts"
         },
         "photos[].matchedHeading": {
           "bsonType": "string",
           "mongooseType": "String",
-          "required": true,
+          "required": "conditional",
           "default": null,
-          "validation": "Bounded; verified property provenance; HTTPS source.",
+          "validation": "Required only for sourced photographs; use genuine property-specific evidence.",
           "purpose": "Asset and provenance.",
           "source": "src/features/explore/data/catalogue.ts"
         },
         "photos[].verifiedOn": {
           "bsonType": "string",
           "mongooseType": "String",
-          "required": true,
+          "required": "conditional",
           "default": null,
-          "validation": "Strict Gregorian YYYY-MM-DD. Valid verification date.",
+          "validation": "Required only for sourced photographs. Strict Gregorian YYYY-MM-DD verification date.",
           "purpose": "Photo verification.",
           "source": "src/features/explore/data/catalogue.ts"
+        },
+        "photos[].origin": {
+          "bsonType": "string",
+          "mongooseType": "String",
+          "required": false,
+          "default": null,
+          "validation": "Missing means legacy sourced. Uploaded photos must explicitly declare uploaded.",
+          "purpose": "Property image provenance.",
+          "source": "Approved property management photo provenance extension",
+          "enum": ["sourced", "uploaded"]
+        },
+        "photos[].rightsConfirmedByUserId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required for uploaded photos and recorded from the authenticated actor.",
+          "purpose": "Property image provenance.",
+          "source": "Approved property management photo provenance extension"
+        },
+        "photos[].rightsConfirmedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": "conditional",
+          "default": null,
+          "validation": "Required for uploaded photos and recorded by the server.",
+          "purpose": "Property image provenance.",
+          "source": "Approved property management photo provenance extension"
+        },
+        "photos[].approvedByUserId": {
+          "bsonType": "objectId",
+          "mongooseType": "Schema.Types.ObjectId",
+          "required": "conditional",
+          "default": null,
+          "validation": "Uploaded-photo approval actor. Present only with approvedAt.",
+          "purpose": "Property image provenance.",
+          "source": "Approved property management photo provenance extension"
+        },
+        "photos[].approvedAt": {
+          "bsonType": "date",
+          "mongooseType": "Date",
+          "required": "conditional",
+          "default": null,
+          "validation": "Uploaded-photo approval instant. Present only with approvedByUserId.",
+          "purpose": "Property image provenance.",
+          "source": "Approved property management photo provenance extension"
         },
         "provenance": {
           "bsonType": "array",
@@ -1156,11 +1175,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Publication state.",
           "source": "src/features/admin/domain/workspace-schema.ts",
-          "enum": [
-            "Draft",
-            "Review",
-            "Published"
-          ]
+          "enum": ["Draft", "Review", "Published"]
         },
         "publishedAt": {
           "bsonType": "date",
@@ -1296,11 +1311,7 @@
           "validation": "Allowed values listed in enum. Ready requires all four checks and grants no access.",
           "purpose": "Onboarding readiness.",
           "source": "src/features/admin/domain/workspace-schema.ts",
-          "enum": [
-            "New",
-            "Review",
-            "Ready"
-          ]
+          "enum": ["New", "Review", "Ready"]
         },
         "checks.agreement": {
           "bsonType": "bool",
@@ -1346,11 +1357,7 @@
           "validation": "Allowed values listed in enum. Active requires eligible owner, property and explicit grant.",
           "purpose": "Authorization state.",
           "source": "Phase 1 requirements and database requirements audit (conversation)",
-          "enum": [
-            "None",
-            "Active",
-            "Revoked"
-          ]
+          "enum": ["None", "Active", "Revoked"]
         },
         "grantedByUserId": {
           "bsonType": "objectId",
@@ -1534,10 +1541,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Stock classification.",
           "source": "src/features/admin/domain/workspace-schema.ts",
-          "enum": [
-            "Room",
-            "Bed"
-          ]
+          "enum": ["Room", "Bed"]
         },
         "capacity": {
           "bsonType": "int",
@@ -1686,11 +1690,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Inventory certainty.",
           "source": "src/features/admin/domain/workspace-schema.ts",
-          "enum": [
-            "Unknown",
-            "Confirmed",
-            "Blocked"
-          ]
+          "enum": ["Unknown", "Confirmed", "Blocked"]
         },
         "capacity": {
           "bsonType": "int",
@@ -1803,14 +1803,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Request intent.",
           "source": "src/features/explore/domain/inventory.ts",
-          "enum": [
-            "Stay",
-            "VirtualTour",
-            "InPersonTour",
-            "Corporate",
-            "Relocation",
-            "Owner"
-          ]
+          "enum": ["Stay", "VirtualTour", "InPersonTour", "Corporate", "Relocation", "Owner"]
         },
         "channel": {
           "bsonType": "string",
@@ -1820,11 +1813,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Capture channel.",
           "source": "src/features/admin/domain/workspace-schema.ts",
-          "enum": [
-            "Staff",
-            "WhatsAppManual",
-            "Web"
-          ]
+          "enum": ["Staff", "WhatsAppManual", "Web"]
         },
         "campaign": {
           "bsonType": "string",
@@ -1834,13 +1823,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Campaign attribution.",
           "source": "src/features/stay-request/domain/requirement.ts",
-          "enum": [
-            "StayRequest",
-            "Quick",
-            "Concierge",
-            "Guild",
-            "Lifestyle"
-          ]
+          "enum": ["StayRequest", "Quick", "Concierge", "Guild", "Lifestyle"]
         },
         "alias": {
           "bsonType": "string",
@@ -1945,11 +1928,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Consent state.",
           "source": "src/features/admin/domain/workspace-schema.ts",
-          "enum": [
-            "Unknown",
-            "Recorded",
-            "Declined"
-          ]
+          "enum": ["Unknown", "Recorded", "Declined"]
         },
         "consent.recordedAt": {
           "bsonType": "date",
@@ -2148,10 +2127,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Daily budget basis.",
           "source": "src/features/stay-request/domain/budget.ts",
-          "enum": [
-            "per-unit",
-            "group"
-          ]
+          "enum": ["per-unit", "group"]
         },
         "preferences.budget.flexible": {
           "bsonType": "bool",
@@ -2473,12 +2449,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Rate rule classification.",
           "source": "src/features/finance/domain/finance-schema.ts",
-          "enum": [
-            "Base",
-            "Weekday",
-            "Weekend",
-            "Seasonal"
-          ]
+          "enum": ["Base", "Weekday", "Weekend", "Seasonal"]
         },
         "nightlyPaise": {
           "bsonType": "long",
@@ -2819,12 +2790,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Offer lifecycle.",
           "source": "src/features/finance/domain/finance-schema.ts",
-          "enum": [
-            "Draft",
-            "Approved",
-            "Shared",
-            "Superseded"
-          ]
+          "enum": ["Draft", "Approved", "Shared", "Superseded"]
         },
         "snapshot": {
           "bsonType": "object",
@@ -3037,12 +3003,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Reservation state.",
           "source": "src/features/admin/domain/model.ts",
-          "enum": [
-            "Confirmed",
-            "Checked-in",
-            "Checked-out",
-            "Cancelled"
-          ]
+          "enum": ["Confirmed", "Checked-in", "Checked-out", "Cancelled"]
         },
         "reason": {
           "bsonType": "string",
@@ -3122,11 +3083,7 @@
           "purpose": "Only one non-cancelled booking per enquiry, including checked-out history.",
           "partialFilterExpression": {
             "status": {
-              "$in": [
-                "Confirmed",
-                "Checked-in",
-                "Checked-out"
-              ]
+              "$in": ["Confirmed", "Checked-in", "Checked-out"]
             }
           }
         }
@@ -3206,10 +3163,7 @@
           "purpose": "Document kind.",
           "source": "src/features/finance/domain/finance-schema.ts",
           "immutable": true,
-          "enum": [
-            "Invoice",
-            "Pro forma"
-          ]
+          "enum": ["Invoice", "Pro forma"]
         },
         "number": {
           "bsonType": "string",
@@ -3247,11 +3201,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Document lifecycle.",
           "source": "src/features/finance/domain/ledger.ts",
-          "enum": [
-            "Draft",
-            "Issued",
-            "Void"
-          ]
+          "enum": ["Draft", "Issued", "Void"]
         },
         "issuedAt": {
           "bsonType": "date",
@@ -3365,10 +3315,7 @@
           "purpose": "One non-void document per quote and kind.",
           "partialFilterExpression": {
             "status": {
-              "$in": [
-                "Draft",
-                "Issued"
-              ]
+              "$in": ["Draft", "Issued"]
             }
           }
         }
@@ -3430,11 +3377,7 @@
           "purpose": "Ledger movement semantics.",
           "source": "src/features/finance/domain/ledger.ts",
           "immutable": true,
-          "enum": [
-            "Collection",
-            "Refund",
-            "Credit"
-          ]
+          "enum": ["Collection", "Refund", "Credit"]
         },
         "number": {
           "bsonType": "string",
@@ -3485,11 +3428,7 @@
           "purpose": "Recording method.",
           "source": "src/features/finance/domain/finance-schema.ts",
           "immutable": true,
-          "enum": [
-            "Cash record",
-            "Bank record",
-            "Other record"
-          ]
+          "enum": ["Cash record", "Bank record", "Other record"]
         },
         "reference": {
           "bsonType": "string",
@@ -3699,11 +3638,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Task priority.",
           "source": "src/features/admin/domain/workspace-schema.ts",
-          "enum": [
-            "High",
-            "Normal",
-            "Low"
-          ]
+          "enum": ["High", "Normal", "Low"]
         },
         "status": {
           "bsonType": "string",
@@ -3713,10 +3648,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Task lifecycle.",
           "source": "src/features/admin/domain/workspace-schema.ts",
-          "enum": [
-            "Open",
-            "Done"
-          ]
+          "enum": ["Open", "Done"]
         },
         "reason": {
           "bsonType": "string",
@@ -3899,11 +3831,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Funding basis.",
           "source": "src/features/admin/domain/workspace-schema.ts",
-          "enum": [
-            "Employer",
-            "Allowance",
-            "Employee"
-          ]
+          "enum": ["Employer", "Allowance", "Employee"]
         },
         "approval": {
           "bsonType": "string",
@@ -3913,11 +3841,7 @@
           "validation": "Allowed values listed in enum.",
           "purpose": "Group approval.",
           "source": "src/features/admin/domain/workspace-schema.ts",
-          "enum": [
-            "Requested",
-            "Approved",
-            "Declined"
-          ]
+          "enum": ["Requested", "Approved", "Declined"]
         }
       },
       "relationships": [
@@ -4019,14 +3943,7 @@
           "purpose": "Sequence key.",
           "source": "src/features/finance/domain/finance-schema.ts",
           "immutable": true,
-          "enum": [
-            "quote",
-            "invoice",
-            "proforma",
-            "receipt",
-            "refund",
-            "credit"
-          ]
+          "enum": ["quote", "invoice", "proforma", "receipt", "refund", "credit"]
         },
         "value": {
           "bsonType": "long",
@@ -4270,11 +4187,7 @@
           "purpose": "Recorded outcome.",
           "source": "Phase 1 requirements and database requirements audit (conversation)",
           "immutable": true,
-          "enum": [
-            "Succeeded",
-            "Denied",
-            "Failed"
-          ]
+          "enum": ["Succeeded", "Denied", "Failed"]
         },
         "change.fields": {
           "bsonType": "array",

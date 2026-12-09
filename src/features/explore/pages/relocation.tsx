@@ -1,3 +1,4 @@
+import { usePublishedProperties } from "@/features/explore/data/live-catalogue";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/features/explore/components/shared";
@@ -8,7 +9,6 @@ import {
   createDraft,
   destinations,
   filterStays,
-  inventory,
   minimumNightsFor,
   searchDefaults,
   type SearchValues,
@@ -72,6 +72,7 @@ const checklist = [
 
 const officeLandmarks = destinations.filter((item) => item.kind === "Office hub");
 export function RelocatePage() {
+  const { properties } = usePublishedProperties();
   const [search, setSearch] = useState<SearchValues>(defaultRelocationSearch);
   const [funding, setFunding] = useState<Funding>("employer");
   const [allowance, setAllowance] = useState("");
@@ -82,8 +83,8 @@ export function RelocatePage() {
   const [checked, setChecked] = useState<string[]>([]);
   const { addTrip } = useDemo();
   const minimum = minimumNightsFor(search);
-  const results = filterStays(search);
-  const stay = inventory.find((item) => item.id === stayId);
+  const results = filterStays(search, properties);
+  const stay = properties.find((item) => item.id === stayId);
   const submitRelocation = async () => {
     setSubmitStatus("Submitting…");
     try {

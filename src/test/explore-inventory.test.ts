@@ -1,10 +1,10 @@
+import { inventory } from "./catalogue-fixtures";
 import { officialBookingUrl } from "@/config/public-handoffs";
 import {
   availabilityFor,
   contactLink,
   createDraft,
   filterStays,
-  inventory,
   localityGuide,
   monthlyPgBands,
   quoteFor,
@@ -72,8 +72,8 @@ describe("sourced catalogue truthfulness", () => {
     expect(
       s.images.every(
         (i) =>
-          i.sourceUrl.includes("/bellaventcoed/") &&
-          i.matchedHeading.startsWith("BELLAVENT COED") &&
+          i.sourceUrl?.includes("/bellaventcoed/") &&
+          i.matchedHeading?.startsWith("BELLAVENT COED") &&
           i.verifiedAt === "2026-12-04",
       ),
     ).toBe(true);
@@ -95,23 +95,28 @@ describe("sourced catalogue truthfulness", () => {
       "YPR",
       "Electronic City",
     ]);
-    expect(filterStays(searchDefaults).every((s) => s.kind === "property")).toBe(true);
-    expect(filterStays({ ...searchDefaults, q: "Manyata" })).toEqual([]);
+    expect(filterStays(searchDefaults, inventory).every((s) => s.kind === "property")).toBe(true);
+    expect(filterStays({ ...searchDefaults, q: "Manyata" }, inventory)).toEqual([]);
   });
 });
 describe("search and unsent plans", () => {
   it("filters locality while treating guest count and amenities as unconfirmed requests", () => {
-    const results = filterStays({
-      ...searchDefaults,
-      q: "Bellandur",
-      guests: 6,
-      amenities: "Kitchen,WiFi",
-    });
+    const results = filterStays(
+      {
+        ...searchDefaults,
+        q: "Bellandur",
+        guests: 6,
+        amenities: "Kitchen,WiFi",
+      },
+      inventory,
+    );
     expect(results).toHaveLength(6);
     expect(results.every((s) => s.locality === "Bellandur")).toBe(true);
   });
   it("rejects dates below the planning minimum", () => {
-    expect(filterStays({ ...searchDefaults, from: "2027-01-05", to: "2027-01-08" })).toEqual([]);
+    expect(
+      filterStays({ ...searchDefaults, from: "2027-01-05", to: "2027-01-08" }, inventory),
+    ).toEqual([]);
   });
   it("retains valid route preferences and safe defaults", () => {
     expect(validateSearch({ guests: "abc", max: "nope" })).toEqual(searchDefaults);

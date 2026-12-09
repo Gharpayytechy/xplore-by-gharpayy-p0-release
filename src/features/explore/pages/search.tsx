@@ -1,3 +1,4 @@
+import { usePublishedProperties } from "@/features/explore/data/live-catalogue";
 import { Button } from "@/components/ui/button";
 import { FilterDrawer, SearchBar } from "@/features/explore/components/search-controls";
 import { EmptyState } from "@/features/explore/components/shared";
@@ -16,8 +17,9 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 
 export function SearchPage({ search }: { search: SearchValues }) {
+  const { properties, isPending, isError } = usePublishedProperties();
   const navigate = useNavigate();
-  const stays = filterStays(search);
+  const stays = filterStays(search, properties);
   const error =
     search.from || search.to ? dateError(search.from, search.to, minimumNightsFor(search)) : "";
   const apply = (value: SearchValues) => void navigate({ to: "/explore/search", search: value });
@@ -94,7 +96,11 @@ export function SearchPage({ search }: { search: SearchValues }) {
             {error}
           </p>
         )}
-        {stays.length ? (
+        {isError ? (
+          <p role="alert">The property catalogue is unavailable.</p>
+        ) : isPending ? (
+          <p role="status">Loading properties…</p>
+        ) : stays.length ? (
           <div className="stay-grid">
             {stays.map((stay) => (
               <StayCard key={stay.id} stay={stay} search={search} />

@@ -1,3 +1,4 @@
+import { usePublishedProperties } from "@/features/explore/data/live-catalogue";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,7 +22,8 @@ import {
   type SearchValues,
   type Stay,
   createDraft,
-  inventory,
+  localityRows,
+  money,
   requestError,
 } from "@/features/explore/domain/inventory";
 import { useDemo } from "@/features/explore/state/demo-state";
@@ -58,19 +60,42 @@ function GalleryImage({
   );
 }
 
-export function StayPage({
-  id,
+export function PublishedStayPage({ id, search }: { id: string; search: SearchValues }) {
+  const { properties, isPending, isError } = usePublishedProperties();
+  const locality = localityRows.find((stay) => stay.id === id);
+  if (!locality && isPending)
+    return (
+      <p className="page-width" role="status">
+        Loading property…
+      </p>
+    );
+  const stay = locality ?? properties.find((item) => item.id === id);
+  if (!stay) {
+    return (
+      <p className="page-width" role="alert">
+        {isError
+          ? "The property catalogue is unavailable."
+          : "This property is currently unavailable."}
+      </p>
+    );
+  }
+  return <StayPage key={id} stay={stay} search={search} properties={properties} />;
+}
+
+function StayPage({
+  stay,
   search,
-  remoteStay,
+  properties,
 }: {
-  id: string;
+  stay: Stay;
   search: SearchValues;
-  remoteStay?: Stay;
+  properties: Stay[];
 }) {
-  const stay = remoteStay ?? inventory.find((s) => s.id === id);
+  const { id } = stay;
   const { state, toggleSaved, addTrip } = useDemo();
   const [gallery, setGallery] = useState(false);
-  const [image, setImage] = useState(0);
+  const [selectedImage, setImage] = useState(0);
+  const image = Math.min(selectedImage, Math.max(0, stay.images.length - 1));
   const [duration, setDuration] = useState(
     () => nights(search.from, search.to) || (search.programme === "first-14-days" ? 14 : 5),
   );
@@ -108,26 +133,15 @@ export function StayPage({
       .getElementById("stay-request-fields")
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
+  const unknown = "Confirm with Gharpayy";
   const facts = [
-    [
-      "Room types",
-      stay.roomOptions.length ? stay.roomOptions.join(" / ") : "Confirm with Gharpayy",
-    ],
-    [
-      "Food",
-      "Meals advertised on the property card; menu, timing and meal inclusion: Confirm with Gharpayy",
-    ],
-    [
-      "Cleanliness",
-      "“Always Clean” advertised on the property card; housekeeping frequency: Confirm with Gharpayy",
-    ],
-    ["WiFi & workspace", "Confirm with Gharpayy"],
-    ["Kitchen, laundry & AC", "Confirm with Gharpayy"],
-    ["Stay inclusions & utilities", "Confirm with Gharpayy"],
-    ["House rules & guest policy", "Confirm with Gharpayy"],
-    ["Deposit & refund terms", "Confirm with Gharpayy"],
-    ["Cancellation & notice", "Confirm with Gharpayy"],
-    ["Address, landmarks & commute", "Confirm with Gharpayy"],
+    ["Room types", stay.roomOptions.join(" / ") || unknown],
+    ["Amenity notes", stay.amenityNotes || unknown],
+    ["House rules", stay.houseRules || unknown],
+    ["Property policy", stay.policy || unknown],
+    ["Deposit & refund terms", stay.depositTerms || unknown],
+    ["Cancellation & notice", stay.cancellationTerms || unknown],
+    ["Landmark", stay.landmark || unknown],
   ];
   return (
     <section className="page-width detail-page">
@@ -171,10 +185,10 @@ export function StayPage({
       </div>
       {stay.images.length ? (
         <>
-          <div className="gallery-grid">
-            {stay.images.map((photo, i) => (
+          <div className={`gallery-grid ${stay.images.length === 1 ? "gallery-single" : ""}`}>
+            {stay.images.slice(0, 3).map((photo, i) => (
               <Button
-                key={photo.url}
+                key={`${photo.url}-${i}`}
                 variant="ghost"
                 className={`gallery-photo gallery-photo-${i}`}
                 aria-label={`Open ${stay.name} photo ${i + 1}`}
@@ -185,7 +199,7 @@ export function StayPage({
               >
                 <GalleryImage
                   url={photo.url}
-                  alt={`${stay.name}, ${stay.locality} — official property photograph ${i + 1}`}
+                  alt={photo.alt || `${stay.name}, ${stay.locality} — photo ${i + 1}`}
                 />
               </Button>
             ))}
@@ -200,18 +214,21 @@ export function StayPage({
               View property photos
             </Button>
           </div>
-          <p className="fine-print mt-3">
-            Photographs matched to {stay.name} on{" "}
-            <a
-              className="text-primary underline"
-              href={stay.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Gharpayy’s official page
-            </a>{" "}
-            · Checked {stay.retrievedAt}. Confirm the room offered for your dates.
-          </p>
+          {stay.images.some((photo) => photo.origin === "sourced") &&
+            stay.sourceUrl &&
+            stay.retrievedAt && (
+              <p className="fine-print mt-3">
+                Sourced photo evidence was checked on {stay.retrievedAt}.{" "}
+                <a
+                  className="text-primary underline"
+                  href={stay.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Property source
+                </a>
+              </p>
+            )}
         </>
       ) : (
         <div className="stay-photo">
@@ -234,16 +251,25 @@ export function StayPage({
           </div>
           <p className="description">
             {stay.kind === "property"
-              ? `${stay.name} is listed on Gharpayy’s official ${stay.locality} page. Its public property card advertises private/shared stays, meals and cleanliness. Exact room facilities and terms need confirmation for your dates.`
+              ? `${stay.name} in ${stay.locality}. Confirm room facilities and terms for your dates.`
               : `Gharpayy lists ${stay.locality} as an area to explore. A property name, matching photographs and room details are not published in this catalogue. Confirm with Gharpayy.`}
           </p>
           <div className="detail-section">
             <h2>Rooms, everyday essentials & terms</h2>
+            {Boolean(stay.publishedFacts?.length) && (
+              <ul className="mb-3 list-disc pl-5">
+                {stay.publishedFacts?.map((fact) => (
+                  <li key={fact}>{fact}</li>
+                ))}
+              </ul>
+            )}
             <dl className="property-facts">
               {facts.map(([label, value]) => (
                 <div key={label}>
                   <dt>{label}</dt>
-                  <dd>{stay.kind === "property" ? value : "Confirm with Gharpayy"}</dd>
+                  <dd className="whitespace-pre-line">
+                    {stay.kind === "property" ? value : "Confirm with Gharpayy"}
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -255,14 +281,16 @@ export function StayPage({
             </p>
             {stay.monthlyBand && (
               <p>
-                {stay.monthlyTier} monthly PG tier is published on this property’s official card. It
-                is not a price for your proposed xplore duration.
+                {stay.monthlyTier} {money(stay.monthlyBand[0], 2)}–{money(stay.monthlyBand[1], 2)}{" "}
+                per month · published guidance.
               </p>
             )}
-            <p>
-              The public location page advertises 1–12 month stays. Every 5–28-night xplore request
-              needs specific confirmation.
-            </p>
+            {stay.monthlyTier && !stay.monthlyBand && (
+              <p>Monthly accommodation tier · {stay.monthlyTier}</p>
+            )}
+            {stay.publishedStayMonths && (
+              <p>Published stay duration guidance · {stay.publishedStayMonths.join("–")} months.</p>
+            )}
           </div>
           <div className="detail-section">
             <h2>Good to know before you stay</h2>
@@ -419,7 +447,7 @@ export function StayPage({
           <h2>Other places to settle in</h2>
         </div>
         <div className="stay-grid">
-          {inventory
+          {properties
             .filter((s) => s.id !== id && s.kind === "property")
             .slice(0, 4)
             .map((s) => (
@@ -432,8 +460,8 @@ export function StayPage({
           <DialogHeader>
             <DialogTitle>{stay.name} photos</DialogTitle>
             <DialogDescription>
-              Official property gallery · {image + 1} of {stay.images.length}. Confirm the offered
-              room directly.
+              Property gallery · {image + 1} of {stay.images.length}. Confirm the offered room
+              directly.
             </DialogDescription>
           </DialogHeader>
           {stay.images[image] && (
@@ -441,7 +469,7 @@ export function StayPage({
               key={stay.images[image]?.url}
               className="lightbox-image"
               url={stay.images[image]?.url ?? ""}
-              alt={`${stay.name}, ${stay.locality} — official photograph ${image + 1}`}
+              alt={stay.images[image]?.alt || `${stay.name} — photo ${image + 1}`}
             />
           )}
           <div className="flex justify-between">

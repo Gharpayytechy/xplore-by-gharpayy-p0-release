@@ -1,9 +1,9 @@
+import { inventory } from "./catalogue-fixtures";
 import { parseDailyBudget } from "@/features/admin/domain/enquiry";
 import { personas } from "@/features/explore/data/personas";
 import {
   buildWhatsAppUrl,
   contactLink,
-  inventory,
   searchDefaults,
   validateSearch,
 } from "@/features/explore/domain/inventory";

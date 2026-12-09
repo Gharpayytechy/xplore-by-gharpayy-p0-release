@@ -9,12 +9,30 @@ const photo = new Schema(
   {
     assetKey: { type: String, required: true },
     alt: { type: String, required: true },
-    sourceUrl: { type: String, required: true },
-    matchedHeading: { type: String, required: true },
-    verifiedOn: { type: String, required: true },
+    origin: { type: String, enum: ["sourced", "uploaded"] },
+    sourceUrl: String,
+    matchedHeading: String,
+    verifiedOn: String,
+    rightsConfirmedByUserId: Schema.Types.ObjectId,
+    rightsConfirmedAt: Date,
+    approvedByUserId: Schema.Types.ObjectId,
+    approvedAt: Date,
   },
   { ...persistentSchemaOptions, _id: false },
 );
+photo.pre("validate", function () {
+  const source = [this.sourceUrl, this.matchedHeading, this.verifiedOn];
+  const rights = [this.rightsConfirmedByUserId, this.rightsConfirmedAt];
+  const approval = [this.approvedByUserId, this.approvedAt];
+  const valid =
+    this.origin === "uploaded"
+      ? source.every((value) => value === undefined) &&
+        rights.every(Boolean) &&
+        Boolean(approval[0]) === Boolean(approval[1])
+      : source.every(Boolean) && [...rights, ...approval].every((value) => value === undefined);
+  if (!valid) this.invalidate("origin", "Photo provenance must match the asset origin.");
+});
+
 const provenance = new Schema(
   {
     field: { type: String, required: true },
@@ -48,6 +66,11 @@ export function propertyModels(connection: Connection, manifest: SchemaManifest)
       cancellationTerms: String,
       sourceUrl: String,
       retrievedOn: String,
+      verification: {
+        origin: { type: String, enum: ["imported", "manual"], default: "imported" },
+        verifiedByUserId: { type: Schema.Types.ObjectId },
+        verifiedAt: Date,
+      },
       photos: { type: [photo], required: true, default: [] },
       provenance: { type: [provenance], required: true, default: [] },
       state: {
@@ -161,15 +184,16 @@ export function propertyStorage(manifest: SchemaManifest) {
     for (const [path, field] of Object.entries(fields)) {
       if (path === "_id" || path.includes("[].")) continue;
       const [key, nested] = path.split(".");
-      const target = nested
-        ? (
-            (properties[key!] ??= {
-              bsonType: "object",
-              additionalProperties: false,
-              properties: {},
-            }) as { properties: Record<string, unknown> }
-          ).properties
-        : properties;
+      let target = properties;
+      if (nested) {
+        const parent = (properties[key!] ??= {
+          bsonType: "object",
+          additionalProperties: false,
+          properties: {},
+        }) as { properties?: Record<string, unknown> };
+        parent.properties ??= {};
+        target = parent.properties;
+      }
       target[nested ?? key!] = {
         bsonType: field.bsonType,
         ...(field.enum && { enum: field.enum }),
@@ -181,16 +205,45 @@ export function propertyStorage(manifest: SchemaManifest) {
         key.startsWith(`${arrayName}[].`),
       );
       const itemProperties = Object.fromEntries(
-        itemFields.map(([key, field]) => [key.split(".").at(-1), { bsonType: field.bsonType }]),
+        itemFields.map(([key, field]) => [
+          key.split(".").at(-1),
+          { bsonType: field.bsonType, ...(field.enum && { enum: field.enum }) },
+        ]),
       );
-      (properties[arrayName] as Record<string, unknown>).items = {
+      const required = itemFields
+        .filter(([, field]) => field.required === true)
+        .map(([key]) => key.split(".").at(-1)!);
+      const select = (...keys: string[]) =>
+        Object.fromEntries(keys.map((key) => [key, itemProperties[key]]));
+      const base = select("assetKey", "alt");
+      const photoShape = (properties: Record<string, unknown>, required: string[]) => ({
         bsonType: "object",
         additionalProperties: false,
-        properties: itemProperties,
-        required: itemFields
-          .filter(([, field]) => field.required === true)
-          .map(([key]) => key.split(".").at(-1)),
-      };
+        properties,
+        required,
+      });
+      const sourced = ["sourceUrl", "matchedHeading", "verifiedOn"];
+      const rights = ["rightsConfirmedByUserId", "rightsConfirmedAt"];
+      const approval = ["approvedByUserId", "approvedAt"];
+      const uploaded = { ...base, ...select(...rights), origin: { enum: ["uploaded"] } };
+      (properties[arrayName] as Record<string, unknown>).items =
+        arrayName === "photos"
+          ? {
+              oneOf: [
+                photoShape({ ...base, ...select(...sourced), origin: { enum: ["sourced"] } }, [
+                  ...required,
+                  ...sourced,
+                ]),
+                photoShape(uploaded, [...required, "origin", ...rights]),
+                photoShape({ ...uploaded, ...select(...approval) }, [
+                  ...required,
+                  "origin",
+                  ...rights,
+                  ...approval,
+                ]),
+              ],
+            }
+          : photoShape(itemProperties, required);
     }
     root.required = Object.entries(fields)
       .filter(([key, field]) => !key.includes(".") && field.required === true)

@@ -36,6 +36,14 @@ export interface Session {
   mustChangePassword: boolean;
   permissions: string[];
 }
+export interface PropertyPhoto {
+  origin?: "sourced" | "uploaded";
+  assetKey: string;
+  alt: string;
+  sourceUrl?: string;
+  matchedHeading?: string;
+  verifiedOn?: string;
+}
 export interface PublicProperty {
   publicId: string;
   name: string;
@@ -44,13 +52,15 @@ export interface PublicProperty {
   landmark?: string;
   roomOptions: string[];
   publishedFacts: string[];
-  photos: Array<{
-    assetKey: string;
-    alt: string;
-    sourceUrl: string;
-    matchedHeading: string;
-    verifiedOn: string;
-  }>;
+  photos: PropertyPhoto[];
+  monthlyTier?: string;
+  publishedStayMonths?: { min: number; max: number };
+  monthlyBand?: { minPaise: string; maxPaise: string };
+  amenityNotes?: string;
+  houseRules?: string;
+  policy?: string;
+  depositTerms?: string;
+  cancellationTerms?: string;
   sourceUrl?: string;
   retrievedOn?: string;
 }

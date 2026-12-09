@@ -1,3 +1,4 @@
+import { usePublishedProperties } from "@/features/explore/data/live-catalogue";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
@@ -111,7 +112,25 @@ export function SearchBar({ initial = searchDefaults }: { initial?: SearchValues
   const [destinationOpen, setDestinationOpen] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const navigate = useNavigate();
-  const matches = destinations
+  const { properties } = usePublishedProperties();
+  const choices = new Map(destinations.map((destination) => [destination.name, destination]));
+  for (const property of properties) {
+    if (!choices.has(property.locality)) {
+      choices.set(property.locality, {
+        name: property.locality,
+        kind: "Locality",
+        locality: property.locality,
+      });
+    }
+    if (!choices.has(property.name)) {
+      choices.set(property.name, {
+        name: property.name,
+        kind: "Property",
+        locality: property.locality,
+      });
+    }
+  }
+  const matches = [...choices.values()]
     .filter((destination) => destination.name.toLowerCase().includes(search.q.toLowerCase()))
     .slice(0, 7);
   const minimum = minimumNightsFor(search);
@@ -232,6 +251,10 @@ export function FilterDrawer({
   value: SearchValues;
   onApply: (search: SearchValues) => void;
 }) {
+  const { properties } = usePublishedProperties();
+  const roomTypeChoices = [
+    ...new Set([...propertyTypes, ...properties.flatMap((stay) => stay.roomOptions)]),
+  ];
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   const toggle = (amenity: string) => {
@@ -299,7 +322,7 @@ export function FilterDrawer({
                 value={draft.type}
                 onChange={(event) => setDraft({ ...draft, type: event.target.value })}
               >
-                {propertyTypes.map((type) => (
+                {roomTypeChoices.map((type) => (
                   <option key={type}>{type}</option>
                 ))}
               </select>

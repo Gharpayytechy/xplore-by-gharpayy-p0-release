@@ -1,3 +1,4 @@
+import { usePublishedProperties } from "@/features/explore/data/live-catalogue";
 import { Button } from "@/components/ui/button";
 import { StayCard } from "@/features/explore/components/stay-card";
 import {
@@ -12,6 +13,7 @@ import { useState } from "react";
 import { api, submitEnquiry } from "@/features/auth/api";
 
 export function CorporatePage() {
+  const { properties } = usePublishedProperties();
   const [team, setTeam] = useState(4);
   const [locality, setLocality] = useState("Bellandur");
   const [show, setShow] = useState(false);
@@ -40,7 +42,7 @@ export function CorporatePage() {
     }
   };
   const search = { ...searchDefaults, q: locality, guests: team };
-  const results = filterStays(search);
+  const results = filterStays(search, properties);
   return (
     <section className="page-width account-page">
       <span className="eyebrow">xplore for teams</span>

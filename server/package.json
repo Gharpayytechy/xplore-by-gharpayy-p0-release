@@ -15,7 +15,8 @@
     "auth:provision": "node --env-file-if-exists=.env src/auth/local-admin.ts provision",
     "auth:bootstrap": "node --env-file-if-exists=.env src/auth/local-admin.ts bootstrap",
     "auth:recover": "node --env-file-if-exists=.env src/auth/local-admin.ts recover",
-    "property:import": "node --env-file-if-exists=.env src/property/import-catalogue.ts"
+    "property:import": "node --env-file-if-exists=.env src/property/import-catalogue.ts",
+    "property:media:cleanup": "node --env-file-if-exists=.env src/property/cleanup-media.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
@@ -23,6 +24,7 @@
     "express": "^5.3.0",
     "helmet": "^8.1.0",
     "mongoose": "^9.13.2",
+    "sharp": "^0.35.6",
     "zod": "^4.0.0"
   },
   "devDependencies": {
