@@ -2,7 +2,16 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { ApiError, api, fields, PermissionsContext, type Portal, type Session } from "./api";
+import {
+  ApiError,
+  api,
+  fields,
+  ownEnquiries,
+  PermissionsContext,
+  safeReturnUrl,
+  type Portal,
+  type Session,
+} from "./api";
 
 function message(error: unknown) {
   return error instanceof ApiError
@@ -26,7 +35,12 @@ export function AuthForm({ portal, register = false }: { portal: Portal; registe
     setError("");
     try {
       await api(register ? "/auth/register" : `/auth/${portal}/login`, "POST", values);
-      window.location.assign(register ? "/login" : next);
+      const returnTo = safeReturnUrl(new URLSearchParams(window.location.search).get("returnTo"));
+      if (register) {
+        window.location.assign(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+      } else {
+        window.location.assign(returnTo === "/account" && portal === "company" ? next : returnTo);
+      }
     } catch (error) {
       setError(message(error));
     } finally {
@@ -92,7 +106,11 @@ export function AuthForm({ portal, register = false }: { portal: Portal; registe
         </Button>
         {portal === "external" &&
           (register ? (
-            <Link to="/login">Sign in</Link>
+            <a
+              href={`/login?returnTo=${encodeURIComponent(safeReturnUrl(new URLSearchParams(window.location.search).get("returnTo")))}`}
+            >
+              Sign in
+            </a>
           ) : (
             <Link to="/register">Create a customer account</Link>
           ))}
@@ -229,16 +247,60 @@ export function AccountGate({
 
 export function ExternalAccount() {
   return (
-    <AccountGate portal="external">
-      {({ user }) => (
-        <main className="page-width account-page">
-          <h1>Your account</h1>
-          <p>{user.displayName}</p>
-          <p>{user.email}</p>
-          <p>{user.mobile}</p>
-          <Logout portal="external" />
-        </main>
+    <AccountGate portal="external">{({ user }) => <ExternalAccountView user={user} />}</AccountGate>
+  );
+}
+
+function ExternalAccountView({ user }: { user: Session["user"] }) {
+  const [properties, setProperties] = useState<
+    Array<{ publicId: string; name: string; locality: string }>
+  >([]);
+  const [error, setError] = useState("");
+  const [enquiries, setEnquiries] = useState<Array<{ _id: string; stage: string; alias: string }>>(
+    [],
+  );
+  useEffect(() => {
+    if (user.role !== "Property Owner") return;
+    void api<{ properties: typeof properties }>("/owner/properties")
+      .then((result) => setProperties(result.properties))
+      .catch((e: unknown) => setError(message(e)));
+  }, [user.role]);
+  useEffect(() => {
+    if (user.role === "Customer")
+      void ownEnquiries()
+        .then((result) => setEnquiries(result.enquiries))
+        .catch((e: unknown) => setError(message(e)));
+  }, [user.role]);
+  return (
+    <main className="page-width account-page">
+      <h1>Your account</h1>
+      <p>{user.displayName}</p>
+      <p>{user.email}</p>
+      <p>{user.mobile}</p>
+      {user.role === "Property Owner" && (
+        <section>
+          <h2>Assigned properties</h2>
+          {error && <p role="alert">{error}</p>}
+          {!error && properties.length === 0 && <p>No active property assignments.</p>}
+          {properties.map((property) => (
+            <p key={property.publicId}>
+              {property.name} · {property.locality}
+            </p>
+          ))}
+        </section>
       )}
-    </AccountGate>
+      {user.role === "Customer" && (
+        <section>
+          <h2>Your enquiries</h2>
+          {!error && enquiries.length === 0 && <p>No submitted enquiries.</p>}
+          {enquiries.map((enquiry) => (
+            <p key={enquiry._id}>
+              {enquiry.alias} · {enquiry.stage}
+            </p>
+          ))}
+        </section>
+      )}
+      <Logout portal="external" />
+    </main>
   );
 }

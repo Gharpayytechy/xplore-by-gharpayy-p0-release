@@ -147,6 +147,28 @@ export function createAuthRouter(
   const attempts = new Map<string, { until: number; count: number }>();
   let dummyHash: Promise<string> | undefined;
   const registries = new WeakMap<Connection, ReturnType<typeof allModels>>();
+  router.get("/catalogue", async (_req, res) => {
+    const db = await database();
+    const properties = await db.properties
+      .find({ state: "Published", archived: false })
+      .select(
+        "publicId name locality zone landmark roomOptions publishedFacts photos sourceUrl retrievedOn",
+      )
+      .sort({ name: 1 })
+      .lean();
+    sendData(res, { properties });
+  });
+  router.get("/catalogue/:publicId", async (req, res) => {
+    const db = await database();
+    const property = await db.properties
+      .findOne({ publicId: req.params.publicId, state: "Published", archived: false })
+      .select(
+        "publicId name locality zone landmark roomOptions publishedFacts photos sourceUrl retrievedOn",
+      )
+      .lean();
+    if (!property) throw new HttpError("NOT_FOUND");
+    sendData(res, property);
+  });
 
   async function database() {
     const connection = getConnection();
@@ -868,7 +890,7 @@ export function createAuthRouter(
       sendData(res, updated);
     },
   );
-  router.get("/owner/properties", authenticatePortal, async (_req, res) => {
+  router.get("/owner/properties", authenticateExternal, async (_req, res) => {
     const auth = authenticated(res);
     if (auth.user.role !== "Property Owner") throw new HttpError("FORBIDDEN");
     const db = await database();

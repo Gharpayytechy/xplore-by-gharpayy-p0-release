@@ -1,4 +1,4 @@
-import { EnquiriesPage } from "@/features/admin/pages/enquiries";
+import { LiveOperationsPage } from "@/features/admin/pages/live-operations";
 import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/admin/enquiries")({
@@ -15,5 +15,5 @@ export const Route = createFileRoute("/admin/enquiries")({
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
-  component: EnquiriesPage,
+  component: () => <LiveOperationsPage kind="enquiries" />,
 });

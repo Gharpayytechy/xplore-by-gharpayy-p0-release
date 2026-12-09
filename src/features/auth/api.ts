@@ -25,6 +25,58 @@ export interface Session {
   mustChangePassword: boolean;
   permissions: string[];
 }
+export interface PublicProperty {
+  publicId: string;
+  name: string;
+  locality: string;
+  zone?: string;
+  landmark?: string;
+  roomOptions: string[];
+  publishedFacts: string[];
+  photos: Array<{
+    assetKey: string;
+    alt: string;
+    sourceUrl: string;
+    matchedHeading: string;
+    verifiedOn: string;
+  }>;
+  sourceUrl?: string;
+  retrievedOn?: string;
+}
+export interface CatalogueResponse {
+  properties: PublicProperty[];
+}
+export const catalogue = () => api<CatalogueResponse>("/catalogue");
+export const catalogueProperty = (publicId: string) =>
+  api<PublicProperty>(`/catalogue/${encodeURIComponent(publicId)}`);
+export interface EnquiryRequest {
+  kind: "Stay" | "VirtualTour" | "InPersonTour" | "Corporate" | "Relocation" | "Owner";
+  alias: string;
+  channel: "Web";
+  consent: { state: "Recorded"; recordedAt: string; noticeVersion: string };
+  contact?: { name?: string; phoneE164?: string };
+  preferences?: Record<string, unknown>;
+  intakeKeyDigest?: string;
+  intakePayloadDigest?: string;
+}
+export interface EnquiryRecord extends EnquiryRequest {
+  _id: string;
+  stage: string;
+  createdAt: string;
+}
+export const submitEnquiry = (payload: EnquiryRequest) =>
+  api<EnquiryRecord>("/enquiries", "POST", payload);
+export const ownEnquiries = () =>
+  api<{ enquiries: EnquiryRecord[]; hasMore: boolean }>("/enquiries");
+export function safeReturnUrl(value: string | null | undefined): string {
+  return value && value.startsWith("/") && !value.startsWith("//") ? value : "/account";
+}
+export function saveEnquiryDraft(draft: EnquiryRequest, returnTo: string) {
+  sessionStorage.setItem(
+    "xplore-enquiry-draft-v1",
+    JSON.stringify({ draft, returnTo: safeReturnUrl(returnTo) }),
+  );
+}
 
 export class ApiError extends Error {
   readonly status: number;

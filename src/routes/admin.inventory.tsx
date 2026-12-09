@@ -1,4 +1,6 @@
-import { InventoryPage } from "@/features/admin/pages/inventory";
+import { LiveOperationsPage } from "@/features/admin/pages/live-operations";
+import { LiveAvailabilityPage } from "@/features/admin/pages/live-availability";
+import { LivePricingPage } from "@/features/admin/pages/live-pricing";
 import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/admin/inventory")({
@@ -15,5 +17,11 @@ export const Route = createFileRoute("/admin/inventory")({
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
-  component: InventoryPage,
+  component: () => (
+    <>
+      <LiveOperationsPage kind="units" />
+      <LiveAvailabilityPage />
+      <LivePricingPage />
+    </>
+  ),
 });

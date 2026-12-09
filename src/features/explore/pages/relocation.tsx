@@ -21,6 +21,7 @@ import { useState } from "react";
 import { DateRangePicker } from "../components/search-controls";
 import { getPersona, personaSearch } from "../data/personas";
 import { useDemo } from "../state/demo-state";
+import { api, submitEnquiry } from "@/features/auth/api";
 export type Funding = "employer" | "allowance" | "employee";
 export function initialReviewStatus(_funding: Funding) {
   return "Request not sent" as const;
@@ -76,12 +77,42 @@ export function RelocatePage() {
   const [allowance, setAllowance] = useState("");
   const [stayId, setStayId] = useState("");
   const [saved, setSaved] = useState(false);
+  const [submitStatus, setSubmitStatus] = useState("");
   const [concierge, setConcierge] = useState(false);
   const [checked, setChecked] = useState<string[]>([]);
   const { addTrip } = useDemo();
   const minimum = minimumNightsFor(search);
   const results = filterStays(search);
   const stay = inventory.find((item) => item.id === stayId);
+  const submitRelocation = async () => {
+    setSubmitStatus("Submitting…");
+    try {
+      const session = await api<{ user: { role: string } }>("/auth/external/session");
+      if (session.user.role !== "Customer")
+        throw new Error("Sign in with a customer account first.");
+      await submitEnquiry({
+        kind: "Relocation",
+        alias: "Relocation stay",
+        channel: "Web",
+        consent: {
+          state: "Recorded",
+          recordedAt: new Date().toISOString(),
+          noticeVersion: "xplore-web-v1",
+        },
+        preferences: {
+          checkIn: search.from,
+          checkOut: search.to,
+          area: search.q,
+          funding,
+          allowancePaise: allowance || undefined,
+        },
+        intakeKeyDigest: `relocation-${search.from}-${search.to}-${search.q}-${funding}`,
+      });
+      setSubmitStatus("Enquiry submitted.");
+    } catch (e) {
+      setSubmitStatus(e instanceof Error ? e.message : "Submission failed.");
+    }
+  };
   const count = nights(search.from, search.to);
   const error =
     dateError(search.from, search.to, minimum) ||
@@ -338,6 +369,15 @@ export function RelocatePage() {
                 >
                   Continue on WhatsApp <ArrowRight />
                 </a>
+              </Button>
+            )}
+            {!error && !allowanceError && (
+              <Button
+                variant="outline"
+                className="w-full mt-4"
+                onClick={() => void submitRelocation()}
+              >
+                {submitStatus || "Submit enquiry after sign in"}
               </Button>
             )}
             {saved && (

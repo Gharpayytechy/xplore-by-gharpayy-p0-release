@@ -20,6 +20,7 @@ import {
   stayCategories,
 } from "@/features/stay-request/domain/requirement";
 import { markFunnel } from "@/features/stay-request/services/funnel";
+import { ApiError, api, submitEnquiry, type EnquiryRequest } from "@/features/auth/api";
 import { addNights, iso, stayConfig } from "@/lib/stay-dates";
 import { ChevronDown, Copy, MessageCircle } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -39,6 +40,8 @@ export function RequirementForm({
 }) {
   const [attempted, setAttempted] = useState(false);
   const [copied, setCopied] = useState("");
+  const [submission, setSubmission] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [submissionError, setSubmissionError] = useState("");
   const errors = requirementErrors(r);
   const valid = Object.keys(errors).length === 0;
   const purposeLabel = requestPurposes.find((p) => p.slug === r.purpose)?.label ?? "";
@@ -76,6 +79,51 @@ export function RequirementForm({
       setCopied("Request copied");
     } catch {
       setCopied("Copy unavailable — use WhatsApp");
+    }
+  };
+  const submit = async () => {
+    setAttempted(true);
+    if (!valid) {
+      focusFirst();
+      return;
+    }
+    setSubmission("loading");
+    setSubmissionError("");
+    try {
+      const session = await api<{ user: { role: string } }>("/auth/external/session");
+      if (session.user.role !== "Customer")
+        throw new Error("Sign in with a customer account to submit an enquiry.");
+      const payload: EnquiryRequest = {
+        kind: "Stay",
+        alias: purposeLabel || "Stay enquiry",
+        channel: "Web",
+        consent: {
+          state: "Recorded",
+          recordedAt: new Date().toISOString(),
+          noticeVersion: "xplore-web-v1",
+        },
+        preferences: {
+          area: r.area,
+          landmark: r.landmark,
+          roomType: r.accommodation,
+          purpose: r.purpose,
+          notes: r.notes,
+          checkIn: r.from,
+          checkOut: r.from ? addNights(r.from, r.nights) : undefined,
+          guests: r.guests,
+          units: r.units,
+        },
+        intakeKeyDigest: `web-${r.purpose}-${r.from}-${r.nights}-${r.area}`,
+      };
+      await submitEnquiry(payload);
+      setSubmission("success");
+    } catch (error) {
+      setSubmission("error");
+      setSubmissionError(
+        error instanceof ApiError || error instanceof Error
+          ? error.message
+          : "Unable to submit enquiry.",
+      );
     }
   };
   const amenitySel = amenityLists(r.amenities);
@@ -416,6 +464,20 @@ export function RequirementForm({
         <Copy />
         {copied || "Copy my request instead"}
       </Button>
+      <Button
+        type="button"
+        className="w-full"
+        onClick={() => void submit()}
+        disabled={submission === "loading"}
+      >
+        {submission === "loading" ? "Submitting…" : "Submit enquiry"}
+      </Button>
+      {submission === "success" && <p role="status">Enquiry submitted successfully.</p>}
+      {submissionError && (
+        <p role="alert" className="validation-error">
+          {submissionError}
+        </p>
+      )}
       <p className="fine-print text-center" aria-live="polite">
         Opens WhatsApp with your request written out. Nothing is sent until you press send there.
       </p>

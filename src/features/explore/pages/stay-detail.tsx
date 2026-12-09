@@ -19,6 +19,7 @@ import {
 import { personas } from "@/features/explore/data/personas";
 import {
   type SearchValues,
+  type Stay,
   createDraft,
   inventory,
   requestError,
@@ -57,8 +58,16 @@ function GalleryImage({
   );
 }
 
-export function StayPage({ id, search }: { id: string; search: SearchValues }) {
-  const stay = inventory.find((s) => s.id === id);
+export function StayPage({
+  id,
+  search,
+  remoteStay,
+}: {
+  id: string;
+  search: SearchValues;
+  remoteStay?: Stay;
+}) {
+  const stay = remoteStay ?? inventory.find((s) => s.id === id);
   const { state, toggleSaved, addTrip } = useDemo();
   const [gallery, setGallery] = useState(false);
   const [image, setImage] = useState(0);

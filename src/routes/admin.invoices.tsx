@@ -1,4 +1,4 @@
-import { InvoicesPage } from "@/features/finance/pages/invoices";
+import { LiveCommercialPage } from "@/features/admin/pages/live-commercial";
 import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/admin/invoices")({
@@ -11,5 +11,5 @@ export const Route = createFileRoute("/admin/invoices")({
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
-  component: InvoicesPage,
+  component: () => <LiveCommercialPage kind="invoices" />,
 });
