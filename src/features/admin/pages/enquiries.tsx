@@ -10,7 +10,7 @@ import {
   Empty,
   Field,
   Money,
-  OperatorSelect,
+  StaffSelect,
   PageHeading,
   PropertySelect,
   Status,
@@ -263,7 +263,7 @@ export function EnquiriesPage() {
                 <Input value={draft.purpose} onChange={(e) => update("purpose", e.target.value)} />
               </Field>
               <Field label="Assigned operator">
-                <OperatorSelect value={draft.owner} onChange={(owner) => update("owner", owner)} />
+                <StaffSelect value={draft.owner} onChange={(owner) => update("owner", owner)} />
               </Field>
               <Field label="Channel">
                 <select value={draft.channel} onChange={(e) => update("channel", e.target.value)}>

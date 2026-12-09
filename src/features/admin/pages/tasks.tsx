@@ -8,7 +8,7 @@ import {
   Editor,
   Empty,
   Field,
-  OperatorSelect,
+  StaffSelect,
   PageHeading,
   Status,
   Table,
@@ -121,7 +121,7 @@ export function TasksPage() {
               />
             </Field>
             <Field label="Assigned operator">
-              <OperatorSelect
+              <StaffSelect
                 value={draft.owner}
                 onChange={(owner) => setDraft({ ...draft, owner })}
               />

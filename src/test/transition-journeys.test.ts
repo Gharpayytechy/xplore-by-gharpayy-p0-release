@@ -1,10 +1,11 @@
-import { getPersona, personaSearch, personas } from "@/features/explore/data/personas";
+import { inventory } from "./catalogue-fixtures";
 import {
-  filterStays,
-  inventory,
-  minimumNightsFor,
-  searchDefaults,
-} from "@/features/explore/domain/inventory";
+  getPersona,
+  personaSearch,
+  personas,
+  personaStays,
+} from "@/features/explore/data/personas";
+import { filterStays, minimumNightsFor, searchDefaults } from "@/features/explore/domain/inventory";
 import { defaultRelocationSearch, initialReviewStatus } from "@/features/explore/pages/relocation";
 import { nights } from "@/lib/stay-dates";
 import { describe, expect, it } from "vitest";
@@ -15,8 +16,9 @@ describe("preserved persona journeys", () => {
   });
   it("recommends only existing public properties or locality discovery", () => {
     for (const p of personas) {
-      expect(p.inventoryIds.length).toBeGreaterThan(0);
-      expect(p.inventoryIds.every((id) => inventory.some((s) => s.id === id))).toBe(true);
+      const matches = personaStays(p, inventory);
+      expect(matches.length).toBeGreaterThan(0);
+      expect(matches.every((match) => inventory.some((stay) => stay.id === match.id))).toBe(true);
     }
   });
   it("preserves internship duration, purpose and requested essentials with genuine catalogue results", () => {
@@ -27,7 +29,7 @@ describe("preserved persona journeys", () => {
     expect(s.q).toBe("Bellandur");
     expect(s.amenities).toBe("WiFi,Workspace");
     expect(s.to).toBe("2027-03-01");
-    expect(filterStays(s).map((s) => s.id)).toContain("bellavent-coed");
+    expect(filterStays(s, inventory).map((s) => s.id)).toContain("bellavent-coed");
   });
 });
 describe("proposed relocation programme", () => {

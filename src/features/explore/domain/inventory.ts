@@ -4,14 +4,11 @@ import {
   officialContactUrl,
   retrievedAt,
 } from "@/config/public-handoffs";
-import { propertyCatalogue } from "@/features/explore/data/catalogue";
 import { budgetError, dailyBudgetText, readBudget } from "@/features/stay-request/domain/budget";
 import { dateError, iso, nights, stayConfig } from "@/lib/stay-dates";
 
 // Relocation defaults to fourteen nights; the general five-night minimum still applies.
 export const relocationProgrammeNights = 14;
-
-export const photos = [propertyCatalogue[0]?.images[0]?.url];
 
 export const monthlyPgBands = [
   { name: "BASIC", min: 7000, max: 11000 },
@@ -20,7 +17,8 @@ export const monthlyPgBands = [
   { name: "LUXE MAX", min: 25000, max: 45000 },
 ] as const;
 
-export const propertyTypes = ["All stays", "Private", "Shared"] as const;
+export const roomTypes = ["Private", "Shared"] as const;
+export const propertyTypes = ["All stays", ...roomTypes] as const;
 
 export const amenityOptions = [
   "WiFi",
@@ -73,12 +71,25 @@ export interface Stay {
   roomOptions: readonly string[];
   monthlyTier?: string;
   publishedFacts?: readonly string[];
-  images: readonly { url: string; sourceUrl: string; matchedHeading: string; verifiedAt: string }[];
+  landmark?: string;
+  amenityNotes?: string;
+  houseRules?: string;
+  policy?: string;
+  depositTerms?: string;
+  cancellationTerms?: string;
+  images: readonly {
+    url: string;
+    alt?: string;
+    origin?: "sourced" | "uploaded";
+    sourceUrl?: string;
+    matchedHeading?: string;
+    verifiedAt?: string;
+  }[];
 }
 
 // Locality discovery rows carry no photographs of their own: a specific property,
 // room and matching photographs still have to be confirmed with Gharpayy directly.
-const localityRows: Stay[] = localityGuide.map((item) => ({
+export const localityRows: Stay[] = localityGuide.map((item) => ({
   id: `locality-${item.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
   name: `${item.name} locality`,
   locality: item.name,
@@ -90,8 +101,6 @@ const localityRows: Stay[] = localityGuide.map((item) => ({
   roomOptions: [],
   images: [],
 }));
-
-export const inventory: Stay[] = [...propertyCatalogue, ...localityRows];
 
 export interface SearchValues {
   q: string;
@@ -169,7 +178,8 @@ export function validateSearch(raw: Record<string, unknown>): SearchValues {
   };
 }
 
-export const money = (n: number) => `₹${Math.round(n).toLocaleString("en-IN")}`;
+export const money = (n: number, fractionDigits = 0) =>
+  `₹${(fractionDigits ? n : Math.round(n)).toLocaleString("en-IN", { maximumFractionDigits: fractionDigits })}`;
 
 // No public source confirms date-level availability or an exact xplore quote.
 export function availabilityFor(_stay: Stay) {
@@ -180,7 +190,7 @@ export function quoteFor(_stay: Stay, _count: number) {
   return { total: null, deposit: null, status: "on-request" as const };
 }
 
-export function filterStays(search: SearchValues) {
+export function filterStays(search: SearchValues, stays: readonly Stay[]) {
   if ((search.from || search.to) && dateError(search.from, search.to, minimumNightsFor(search)))
     return [];
   const destination = destinations.find(
@@ -189,13 +199,14 @@ export function filterStays(search: SearchValues) {
   const query = (destination?.locality ?? search.q).toLowerCase();
   // Guest count, amenities and gender are request preferences, not unverified property facts.
   // Locality discovery rows guide a search but are not bookable stays, so results stay property-only.
-  const result = inventory.filter(
+  const result = stays.filter(
     (stay) =>
       stay.kind === "property" &&
-      (!query || `${stay.locality} ${stay.name}`.toLowerCase().includes(query)) &&
-      (search.type === "All stays" ||
-        !propertyTypes.includes(search.type as (typeof propertyTypes)[number]) ||
-        stay.roomOptions.includes(search.type)),
+      (!query ||
+        [stay.locality, stay.name, stay.landmark].some((term) =>
+          term?.toLowerCase().includes(query),
+        )) &&
+      (!search.type || search.type === "All stays" || stay.roomOptions.includes(search.type)),
   );
   return search.sort === "name" ? result.sort((a, b) => a.name.localeCompare(b.name)) : result;
 }

@@ -1,15 +1,29 @@
+import { usePublishedProperties } from "@/features/explore/data/live-catalogue";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/features/explore/components/shared";
 import { StayCard } from "@/features/explore/components/stay-card";
-import { inventory, money } from "@/features/explore/domain/inventory";
+import { money } from "@/features/explore/domain/inventory";
 import { useDemo } from "@/features/explore/state/demo-state";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeftRight, ArrowRight } from "lucide-react";
 
 export function SavedPage() {
+  const { properties, isPending, isError } = usePublishedProperties();
   const { state, ready, toggleCompare } = useDemo();
-  const saved = inventory.filter((s) => state.saved.includes(s.id));
-  const compared = inventory.filter((s) => state.compare.includes(s.id));
+  const saved = properties.filter((s) => state.saved.includes(s.id));
+  const compared = properties.filter((s) => state.compare.includes(s.id));
+  if (isPending)
+    return (
+      <p className="page-width" role="status">
+        Loading properties…
+      </p>
+    );
+  if (isError)
+    return (
+      <p className="page-width" role="alert">
+        The property catalogue is unavailable.
+      </p>
+    );
   return (
     <section className="page-width account-page">
       <span className="eyebrow">MAKE YOURSELF A SHORTLIST</span>
@@ -79,7 +93,7 @@ export function SavedPage() {
                           s.roomOptions.join(" / ")
                         ) : field === "Monthly PG guidance" ? (
                           s.monthlyBand ? (
-                            `${money(s.monthlyBand[0])}–${money(s.monthlyBand[1])} / month`
+                            `${money(s.monthlyBand[0], 2)}–${money(s.monthlyBand[1], 2)} / month`
                           ) : (
                             "Ask Gharpayy"
                           )

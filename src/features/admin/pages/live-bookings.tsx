@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/features/auth/api";
 import { extensionCandidates } from "@/features/admin/live/forms";
@@ -13,6 +14,21 @@ import {
   text,
   usePermissions,
 } from "@/features/admin/live/commercial";
+import { useProperties } from "@/features/admin/live/lookups";
+import {
+  Actions,
+  Badge,
+  Cell,
+  Details,
+  EmptyState,
+  Feedback,
+  Field,
+  FormDialog,
+  LivePage,
+  Loading,
+  Table,
+} from "@/features/admin/live/ui";
+import { Choice } from "@/features/admin/live/choice";
 
 type Pending = { kind: "cancel" | "extend"; booking: Row } | null;
 
@@ -21,7 +37,7 @@ export function LiveBookingsPage() {
   const [rows, setRows] = useState<Row[]>([]);
   const [quotes, setQuotes] = useState<Row[]>([]);
   const [units, setUnits] = useState<Row[]>([]);
-  const [properties, setProperties] = useState<Row[]>([]);
+  const properties = useProperties(units.map((u) => u["propertyId"]));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -53,10 +69,9 @@ export function LiveBookingsPage() {
   }, []);
   useEffect(() => {
     void load();
-    void Promise.all([
-      api<{ units: Row[] }>("/units").then((r) => setUnits(r.units)),
-      api<{ properties: Row[] }>("/properties").then((r) => setProperties(r.properties)),
-    ]).catch(() => undefined);
+    void Promise.all([api<{ units: Row[] }>("/units").then((r) => setUnits(r.units))]).catch(
+      () => undefined,
+    );
   }, [load]);
 
   const unitLabel = (unitId: unknown) => {
@@ -106,270 +121,305 @@ export function LiveBookingsPage() {
   const candidates = extendBooking ? extensionCandidates(extendBooking, quotes, rows) : [];
   const extension = candidates.find((q) => q._id === extensionQuoteId);
 
+  const [availabilityFor, setAvailabilityFor] = useState<Row | null>(null);
+  const openConfirm = () => (setError(""), setConfirming(true), setQuoteId(""), setNotice(""));
+  const closePending = () => (
+    setPending(null),
+    setReason(""),
+    setExtensionQuoteId(""),
+    setError("")
+  );
+  const dialogOpen = confirming || pending !== null;
+
   return (
-    <main className="page-width account-page">
-      <p className="eyebrow">LIVE OPERATIONS</p>
-      <h1>Bookings</h1>
-      <p>
-        Reservations are confirmed from approved quotations; dates, unit and quantity come from the
-        quote.
-      </p>
-      {error && (
-        <p role="alert" className="validation-error">
-          {error}
-        </p>
-      )}
-      {notice && <p role="status">{notice}</p>}
-      {can("bookings.manage") && !confirming && (
-        <Button onClick={() => (setConfirming(true), setQuoteId(""), setNotice(""))}>
-          Confirm booking
-        </Button>
-      )}
-
-      {confirming && (
-        <section className="framed-tool profile-form" aria-label="Confirm booking">
-          <label className="field-label">
-            Approved quotation
-            <select value={quoteId} onChange={(e) => setQuoteId(e.target.value)}>
-              <option value="">Select an eligible quotation</option>
-              {confirmable.map((q) => (
-                <option key={q._id} value={q._id}>
-                  {text(q["seriesNumber"])} v{text(q["version"])} · {unitLabel(q["unitId"])} ·{" "}
-                  {text(q["checkIn"])} → {text(q["checkOut"])}
-                </option>
-              ))}
-            </select>
-          </label>
-          {!confirmable.length && (
-            <p>No approved, unexpired and unreserved quotations are available.</p>
-          )}
-          {selected && (
-            <dl aria-label="Booking details from quotation">
-              <dt>Property and unit</dt>
-              <dd>{unitLabel(selected["unitId"])}</dd>
-              <dt>Stay</dt>
-              <dd>
-                {text(selected["checkIn"])} → {text(selected["checkOut"])} (
-                {nights(text(selected["checkIn"]), text(selected["checkOut"]))} nights, checkout
-                exclusive)
-              </dd>
-              <dt>Quantity</dt>
-              <dd>{text(selected["quantity"])}</dd>
-              <dt>Quotation</dt>
-              <dd>
-                {quoteStatus(selected)} · expires {istDisplay(selected["expiresAt"])} · total{" "}
-                {inr(((selected["snapshot"] ?? {}) as Record<string, unknown>)["totalPaise"])}
-              </dd>
-            </dl>
-          )}
-          <div className="hero-actions">
-            <Button
-              disabled={!selected || busy}
-              onClick={() =>
-                void run(
-                  "/bookings",
-                  { quoteId },
-                  "Booking confirmed and inventory reserved.",
-                ).then((ok) => ok && setConfirming(false))
-              }
-            >
-              Confirm reservation
-            </Button>
-            <Button variant="outline" onClick={() => setConfirming(false)}>
-              Cancel
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {pending && (
-        <section
-          className="framed-tool profile-form"
-          aria-label={pending.kind === "cancel" ? "Cancel booking" : "Extend booking"}
-        >
-          <h2>{pending.kind === "cancel" ? "Cancel booking" : "Extend stay"}</h2>
-          <p>
-            {unitLabel(pending.booking["unitId"])} · {text(pending.booking["checkIn"])} →{" "}
-            {text(pending.booking["checkOut"])} · qty {text(pending.booking["quantity"])}
-          </p>
-          {pending.kind === "extend" && (
-            <>
-              <label className="field-label">
-                Extension quotation (starts at current checkout)
-                <select
-                  value={extensionQuoteId}
-                  onChange={(e) => {
-                    setExtensionQuoteId(e.target.value);
-                    const q = candidates.find((x) => x._id === e.target.value);
-                    if (q)
-                      void showAvailability(q["unitId"], text(q["checkIn"]), text(q["checkOut"]));
-                  }}
-                >
-                  <option value="">Select an eligible extension quotation</option>
-                  {candidates.map((q) => (
-                    <option key={q._id} value={q._id}>
-                      {text(q["seriesNumber"])} v{text(q["version"])} · {text(q["checkIn"])} →{" "}
-                      {text(q["checkOut"])}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {!candidates.length && (
-                <p>
-                  No eligible extension quotation. Create and approve a quotation for the same
-                  enquiry, unit and quantity starting on {text(pending.booking["checkOut"])}.
-                </p>
-              )}
-              {extension && (
-                <dl aria-label="Extension summary">
-                  <dt>Current checkout</dt>
-                  <dd>{text(pending.booking["checkOut"])}</dd>
-                  <dt>Proposed checkout</dt>
-                  <dd>{text(extension["checkOut"])}</dd>
-                  <dt>Additional nights</dt>
-                  <dd>{nights(text(extension["checkIn"]), text(extension["checkOut"]))}</dd>
-                  <dt>Quotation</dt>
-                  <dd>
-                    {quoteStatus(extension)} · expires {istDisplay(extension["expiresAt"])}
-                  </dd>
-                  <dt>Availability for additional nights</dt>
-                  <dd>
-                    {cells.length
-                      ? cells
-                          .map(
-                            (c) =>
-                              `${text(c["day"])}: ${text(c["state"])} ${text(c["reservedCount"])}/${text(c["capacity"])}`,
-                          )
-                          .join(" · ")
-                      : "No availability records (treated as unknown)."}
-                  </dd>
-                </dl>
-              )}
-            </>
-          )}
-          <label className="field-label">
-            Reason
-            <Input value={reason} onChange={(e) => setReason(e.target.value)} required />
-          </label>
-          <div className="hero-actions">
-            <Button
-              disabled={busy || !reason.trim() || (pending.kind === "extend" && !extension)}
-              onClick={() => {
-                const b = pending.booking;
-                const done = () => (setPending(null), setReason(""), setExtensionQuoteId(""));
-                if (pending.kind === "cancel")
-                  void run(
-                    `/bookings/${b._id}/cancel`,
-                    { reason: reason.trim() },
-                    "Booking cancelled; inventory released.",
-                  ).then((ok) => ok && done());
-                else
-                  void run(
-                    `/bookings/${b._id}/extend`,
-                    { quoteId: extensionQuoteId, reason: reason.trim() },
-                    "Stay extended; additional nights reserved.",
-                    () =>
-                      showAvailability(
-                        b["unitId"],
-                        text(b["checkIn"]),
-                        text(extension?.["checkOut"]),
-                      ),
-                  ).then((ok) => ok && done());
-              }}
-            >
-              {pending.kind === "cancel" ? "Cancel booking" : "Extend stay"}
-            </Button>
-            <Button variant="outline" onClick={() => (setPending(null), setReason(""))}>
-              Close
-            </Button>
-          </div>
-        </section>
-      )}
-
+    <LivePage
+      title="Bookings"
+      description="Reservations are confirmed from approved quotations; dates, unit and quantity come from the quote."
+      actions={
+        can("bookings.manage") && (
+          <Button onClick={openConfirm}>
+            <Plus /> Confirm booking
+          </Button>
+        )
+      }
+    >
+      <Feedback
+        error={dialogOpen ? "" : error}
+        notice={notice}
+        onDismiss={() => (setError(""), setNotice(""))}
+      />
       {loading ? (
-        <p role="status">Loading…</p>
+        <Loading label="Loading bookings…" />
       ) : !rows.length ? (
-        <p>No bookings yet.</p>
+        <EmptyState
+          title="No bookings yet"
+          description="Confirm a booking from an approved, unexpired quotation to reserve inventory."
+          action={
+            can("bookings.manage") && (
+              <Button variant="outline" onClick={openConfirm}>
+                <Plus /> Confirm booking
+              </Button>
+            )
+          }
+        />
       ) : (
-        <div className="framed-tool">
+        <Table headers={["Property and unit", "Stay", "Quantity", "Status", "Note", ""]}>
           {rows.map((row) => {
             const status = text(row["status"]);
             return (
-              <article key={row._id} className="ops-row-actions">
-                <div>
-                  <strong>{unitLabel(row["unitId"])}</strong>
-                  <small>
-                    {status} · {text(row["checkIn"])} → {text(row["checkOut"])} · qty{" "}
-                    {text(row["quantity"])}
-                    {row["reason"] ? ` · ${text(row["reason"])}` : ""}
-                  </small>
-                </div>
-                {can("bookings.manage") && status === "Confirmed" && (
-                  <Button
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => void run(`/bookings/${row._id}/check-in`, {}, "Checked in.")}
-                  >
-                    Check in
-                  </Button>
-                )}
-                {can("bookings.manage") && status === "Checked-in" && (
-                  <>
+              <tr key={row._id}>
+                <td>
+                  <Cell primary={unitLabel(row["unitId"])} />
+                </td>
+                <td className="ops-nowrap">
+                  <Cell
+                    primary={`${text(row["checkIn"])} → ${text(row["checkOut"])}`}
+                    secondary={`${nights(text(row["checkIn"]), text(row["checkOut"]))} nights`}
+                  />
+                </td>
+                <td className="ops-num">{text(row["quantity"])}</td>
+                <td>
+                  <Badge>{status}</Badge>
+                </td>
+                <td>{text(row["reason"]) || "—"}</td>
+                <Actions>
+                  {can("bookings.manage") && status === "Confirmed" && (
                     <Button
-                      variant="outline"
+                      size="sm"
                       disabled={busy}
-                      onClick={() => void run(`/bookings/${row._id}/check-out`, {}, "Checked out.")}
+                      onClick={() => void run(`/bookings/${row._id}/check-in`, {}, "Checked in.")}
                     >
-                      Check out
+                      Check in
                     </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => (
-                        setPending({ kind: "extend", booking: row }),
-                        setExtensionQuoteId(""),
-                        setCells([])
-                      )}
-                    >
-                      Extend
-                    </Button>
-                  </>
-                )}
-                {can("bookings.manage") && ["Confirmed", "Checked-in"].includes(status) && (
+                  )}
+                  {can("bookings.manage") && status === "Checked-in" && (
+                    <>
+                      <Button
+                        size="sm"
+                        disabled={busy}
+                        onClick={() =>
+                          void run(`/bookings/${row._id}/check-out`, {}, "Checked out.")
+                        }
+                      >
+                        Check out
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => (
+                          setError(""),
+                          setPending({ kind: "extend", booking: row }),
+                          setExtensionQuoteId(""),
+                          setCells([])
+                        )}
+                      >
+                        Extend
+                      </Button>
+                    </>
+                  )}
                   <Button
+                    size="sm"
                     variant="outline"
-                    onClick={() => setPending({ kind: "cancel", booking: row })}
+                    onClick={() => {
+                      setAvailabilityFor(row);
+                      void showAvailability(
+                        row["unitId"],
+                        text(row["checkIn"]),
+                        text(row["checkOut"]),
+                      );
+                    }}
                   >
-                    Cancel
+                    Availability
                   </Button>
-                )}
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    void showAvailability(
-                      row["unitId"],
-                      text(row["checkIn"]),
-                      text(row["checkOut"]),
-                    )
-                  }
-                >
-                  Availability
-                </Button>
-              </article>
+                  {can("bookings.manage") && ["Confirmed", "Checked-in"].includes(status) && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => (setError(""), setPending({ kind: "cancel", booking: row }))}
+                    >
+                      Cancel
+                    </Button>
+                  )}
+                </Actions>
+              </tr>
             );
           })}
+        </Table>
+      )}
+
+      <FormDialog
+        open={confirming}
+        title="Confirm booking"
+        description="Dates, unit and quantity come from the quotation. Inventory is reserved on confirmation."
+        error={error}
+        busy={busy}
+        disabled={!selected}
+        submitLabel="Confirm reservation"
+        onClose={() => (setConfirming(false), setError(""))}
+        onSubmit={() =>
+          void run("/bookings", { quoteId }, "Booking confirmed and inventory reserved.").then(
+            (ok) => ok && setConfirming(false),
+          )
+        }
+      >
+        <Field label="Approved quotation">
+          <Choice value={quoteId} onChange={(e) => setQuoteId(e.target.value)}>
+            <option value="">Select an eligible quotation</option>
+            {confirmable.map((q) => (
+              <option key={q._id} value={q._id}>
+                {text(q["seriesNumber"])} v{text(q["version"])} · {unitLabel(q["unitId"])} ·{" "}
+                {text(q["checkIn"])} → {text(q["checkOut"])}
+              </option>
+            ))}
+          </Choice>
+        </Field>
+        {!confirmable.length && (
+          <p className="ops-note mt-3">
+            No approved, unexpired and unreserved quotations are available.
+          </p>
+        )}
+        {selected && (
+          <div className="mt-4">
+            <Details
+              items={[
+                ["Property and unit", unitLabel(selected["unitId"])],
+                [
+                  "Stay",
+                  `${text(selected["checkIn"])} → ${text(selected["checkOut"])} (${nights(text(selected["checkIn"]), text(selected["checkOut"]))} nights)`,
+                ],
+                ["Quantity", text(selected["quantity"])],
+                ["Expires", istDisplay(selected["expiresAt"])],
+                [
+                  "Total",
+                  inr(((selected["snapshot"] ?? {}) as Record<string, unknown>)["totalPaise"]),
+                ],
+                ["Quotation", quoteStatus(selected)],
+              ]}
+            />
+          </div>
+        )}
+      </FormDialog>
+
+      <FormDialog
+        open={pending !== null}
+        title={pending?.kind === "cancel" ? "Cancel booking" : "Extend stay"}
+        description={
+          pending
+            ? `${unitLabel(pending.booking["unitId"])} · ${text(pending.booking["checkIn"])} → ${text(pending.booking["checkOut"])} · quantity ${text(pending.booking["quantity"])}`
+            : undefined
+        }
+        error={error}
+        busy={busy}
+        disabled={!reason.trim() || (pending?.kind === "extend" && !extension)}
+        submitLabel={pending?.kind === "cancel" ? "Cancel booking" : "Extend stay"}
+        onClose={closePending}
+        onSubmit={() => {
+          if (!pending) return;
+          const b = pending.booking;
+          if (pending.kind === "cancel")
+            void run(
+              `/bookings/${b._id}/cancel`,
+              { reason: reason.trim() },
+              "Booking cancelled; inventory released.",
+            ).then((ok) => ok && closePending());
+          else
+            void run(
+              `/bookings/${b._id}/extend`,
+              { quoteId: extensionQuoteId, reason: reason.trim() },
+              "Stay extended; additional nights reserved.",
+            ).then((ok) => ok && closePending());
+        }}
+      >
+        {pending?.kind === "extend" && (
+          <>
+            <Field label="Extension quotation (starts at current checkout)">
+              <Choice
+                value={extensionQuoteId}
+                onChange={(e) => {
+                  setExtensionQuoteId(e.target.value);
+                  const q = candidates.find((x) => x._id === e.target.value);
+                  if (q)
+                    void showAvailability(q["unitId"], text(q["checkIn"]), text(q["checkOut"]));
+                }}
+              >
+                <option value="">Select an eligible extension quotation</option>
+                {candidates.map((q) => (
+                  <option key={q._id} value={q._id}>
+                    {text(q["seriesNumber"])} v{text(q["version"])} · {text(q["checkIn"])} →{" "}
+                    {text(q["checkOut"])}
+                  </option>
+                ))}
+              </Choice>
+            </Field>
+            {!candidates.length && (
+              <p className="ops-note mt-3">
+                No eligible extension quotation. Create and approve a quotation for the same
+                enquiry, unit and quantity starting on {text(pending.booking["checkOut"])}.
+              </p>
+            )}
+            {extension && (
+              <div className="mt-4">
+                <Details
+                  items={[
+                    ["Current checkout", text(pending.booking["checkOut"])],
+                    ["Proposed checkout", text(extension["checkOut"])],
+                    [
+                      "Additional nights",
+                      nights(text(extension["checkIn"]), text(extension["checkOut"])),
+                    ],
+                    ["Quotation expires", istDisplay(extension["expiresAt"])],
+                  ]}
+                />
+                <AvailabilityCells cells={cells} />
+              </div>
+            )}
+          </>
+        )}
+        <div className="mt-4">
+          <Field label="Reason (required)">
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} required />
+          </Field>
         </div>
-      )}
-      {cells.length > 0 && !pending && (
-        <section className="framed-tool" aria-label="Availability">
-          <h2>Availability</h2>
-          {cells.map((c) => (
-            <p key={c._id}>
-              {text(c["day"])} · {text(c["state"])} · reserved {text(c["reservedCount"])}/
-              {text(c["capacity"])}
-            </p>
-          ))}
-        </section>
-      )}
-    </main>
+      </FormDialog>
+
+      <FormDialog
+        open={availabilityFor !== null}
+        wide
+        title="Availability for this stay"
+        description={availabilityFor ? unitLabel(availabilityFor["unitId"]) : undefined}
+        onClose={() => (setAvailabilityFor(null), setCells([]))}
+      >
+        <AvailabilityCells cells={cells} />
+      </FormDialog>
+    </LivePage>
+  );
+}
+
+function AvailabilityCells({ cells }: { cells: Row[] }) {
+  if (!cells.length)
+    return (
+      <EmptyState
+        title="No availability records"
+        description="Days without records are treated as unknown."
+      />
+    );
+  return (
+    <div className="ops-day-strip">
+      {cells.map((c) => {
+        const state = text(c["state"]);
+        return (
+          <div
+            key={text(c["_id"]) || text(c["day"])}
+            className={`ops-cell ${state === "Confirmed" ? "known" : state === "Blocked" ? "blocked" : ""}`}
+          >
+            <strong>{text(c["day"]).slice(5)}</strong>
+            <span>{state}</span>
+            <small>
+              {text(c["reservedCount"] ?? 0)} / {text(c["capacity"])} reserved
+            </small>
+          </div>
+        );
+      })}
+    </div>
   );
 }

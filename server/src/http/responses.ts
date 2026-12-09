@@ -26,8 +26,8 @@ declare module "express-serve-static-core" {
 export class HttpError extends Error {
   readonly code: ErrorCode;
 
-  constructor(code: ErrorCode) {
-    super(errors[code][1]);
+  constructor(code: ErrorCode, message: string = errors[code][1]) {
+    super(message);
     this.code = code;
   }
 }
@@ -44,8 +44,10 @@ export function sendData<T>(res: Response, data: T): void {
     .send(JSON.stringify({ data, requestId: res.locals.requestId }, exactIntegers));
 }
 
-export function sendError(res: Response, code: ErrorCode): void {
+export function sendError(res: Response, code: ErrorCode, detail?: string): void {
   const [status, message] = errors[code];
   res.locals.errorCode = code;
-  res.status(status).json({ error: { code, message }, requestId: res.locals.requestId });
+  res
+    .status(status)
+    .json({ error: { code, message: detail ?? message }, requestId: res.locals.requestId });
 }

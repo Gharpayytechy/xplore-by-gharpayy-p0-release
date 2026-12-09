@@ -12,19 +12,11 @@ import {
 import { PersonaStrip, WhyXplore } from "@/features/explore/pages/journeys";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Building2, Check, Home, ShieldCheck } from "lucide-react";
-import { useEffect, useState } from "react";
-import { catalogue, type PublicProperty } from "@/features/auth/api";
+import { usePublishedProperties } from "@/features/explore/data/live-catalogue";
+import { StayCard } from "@/features/explore/components/stay-card";
 
 export function DiscoveryPage() {
-  const [properties, setProperties] = useState<PublicProperty[]>([]);
-  const [catalogueError, setCatalogueError] = useState<string | null>(null);
-  useEffect(() => {
-    void catalogue()
-      .then((result) => setProperties(result.properties))
-      .catch((error: unknown) =>
-        setCatalogueError(error instanceof Error ? error.message : "Catalogue unavailable."),
-      );
-  }, []);
+  const { properties, isPending, isError } = usePublishedProperties();
   const navigate = useNavigate();
   const relocationPersona = personas.find((persona) => persona.slug === "relocating-employee");
   const relocationSearch = relocationPersona ? personaSearch(relocationPersona) : searchDefaults;
@@ -75,16 +67,15 @@ export function DiscoveryPage() {
           </Button>
         </div>
         <div className="stay-grid">
-          {properties.map((property) => (
-            <article className="stay-card" key={property.publicId}>
-              <h3>{property.name}</h3>
-              <p>{property.locality}</p>
-              <p>{property.publishedFacts.slice(0, 2).join(" · ")}</p>
-            </article>
+          {properties.slice(0, 12).map((stay) => (
+            <StayCard key={stay.id} stay={stay} />
           ))}
         </div>
-        {catalogueError && <p role="alert">{catalogueError}</p>}
-        {!catalogueError && properties.length === 0 && <p>Published properties are loading.</p>}
+        {isError && <p role="alert">The property catalogue is unavailable.</p>}
+        {isPending && <p role="status">Loading properties…</p>}
+        {!isPending && !isError && !properties.length && (
+          <p>No properties are currently published.</p>
+        )}
         <p className="demo-inline">
           Rates and availability confirmed for your dates. Published monthly PG guidance is separate
           from your exact xplore quote.

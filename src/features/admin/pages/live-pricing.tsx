@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/features/auth/api";
 import {
@@ -22,6 +23,25 @@ import {
   usePermissions,
   validDay,
 } from "@/features/admin/live/commercial";
+import { unitLabel, useProperties, useUnits } from "@/features/admin/live/lookups";
+import {
+  Actions,
+  Badge,
+  Cell,
+  Check,
+  Details,
+  EmptyState,
+  Feedback,
+  Field,
+  FormDialog,
+  FormGrid,
+  Loading,
+  Section,
+  Table,
+  Toolbar,
+  UnitSelect,
+} from "@/features/admin/live/ui";
+import { Choice } from "@/features/admin/live/choice";
 
 const blankForm = (unitId = ""): RateForm => ({
   unitId,
@@ -45,7 +65,9 @@ const blankForm = (unitId = ""): RateForm => ({
 export function LivePricingPage() {
   const can = usePermissions();
   const [rows, setRows] = useState<Row[]>([]);
-  const [units, setUnits] = useState<Row[]>([]);
+  const units = useUnits();
+  const properties = useProperties(units.map((u) => u["propertyId"]));
+  const [formError, setFormError] = useState("");
   const [unitId, setUnitId] = useState("");
   const [showHistory, setShowHistory] = useState(false);
   const [error, setError] = useState("");
@@ -81,20 +103,12 @@ export function LivePricingPage() {
   useEffect(() => {
     void load();
   }, [load]);
-  useEffect(() => {
-    void api<{ units: Row[] }>("/units")
-      .then((r) => setUnits(r.units))
-      .catch(() => setUnits([]));
-  }, []);
-  const unitName = (id: unknown) => {
-    const u = units.find((x) => x._id === text(id));
-    return u ? `${text(u["name"])} (${text(u["code"])})` : text(id);
-  };
+  const unitName = (id: unknown) => unitLabel(units, properties, id) || "Unknown unit";
 
   const save = async () => {
     if (!form || busy) return;
     const built = ratePayload(form);
-    if ("error" in built) return setError(built.error ?? "Invalid rate.");
+    if ("error" in built) return setFormError(built.error ?? "Invalid rate.");
     setBusy(true);
     try {
       await api("/rate-rules", "POST", built.payload);
@@ -106,7 +120,11 @@ export function LivePricingPage() {
       );
       await load();
     } catch (e) {
-      fail(e, "Unable to create the rate. Overlapping same-kind rates must be replaced instead.");
+      setFormError(
+        e instanceof ApiError
+          ? e.message
+          : "Unable to create the rate. Overlapping same-kind rates must be replaced instead.",
+      );
     } finally {
       setBusy(false);
     }
@@ -144,6 +162,7 @@ export function LivePricingPage() {
       packages,
       replacesRateRuleId: r._id,
     });
+    setFormError("");
     setNotice("");
   };
   const calculate = async () => {
@@ -162,326 +181,360 @@ export function LivePricingPage() {
     }
   };
 
-  const unitSelect = (
-    value: string,
-    onChange: (v: string) => void,
-    label: string,
-    allowAll = false,
-  ) => (
-    <label className="field-label">
-      {label}
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{allowAll ? "All units" : "Select unit"}</option>
-        {units
-          .filter((u) => u["archived"] !== true)
-          .map((u) => (
-            <option key={u._id} value={u._id}>
-              {text(u["name"])} · {text(u["kind"])} ({text(u["code"])})
-            </option>
-          ))}
-      </select>
-    </label>
+  const rateStatus = (row: Row) =>
+    row["archived"] === true ? "Replaced" : row["approvedAt"] ? "Approved" : "Pending approval";
+  const unitPicker = (value: string, onChange: (v: string) => void, placeholder?: string) => (
+    <UnitSelect
+      units={units}
+      properties={properties}
+      value={value}
+      onChange={onChange}
+      {...(placeholder && { placeholder })}
+    />
   );
+  const applied = (result?.["appliedRates"] as Record<string, unknown>[] | undefined) ?? [];
 
   return (
-    <main className="page-width account-page">
-      <p className="eyebrow">LIVE OPERATIONS</p>
-      <h1>Pricing</h1>
-      <p>
-        Date-effective rate rules. Approved rates are never edited; revise them with a replacement.
-      </p>
-      {error && (
-        <p role="alert" className="validation-error">
-          {error}
-        </p>
-      )}
-      {notice && <p role="status">{notice}</p>}
-      <div className="hero-actions">
-        {unitSelect(unitId, setUnitId, "Unit filter", true)}
-        <label className="field-label">
-          <input
-            type="checkbox"
-            checked={showHistory}
-            onChange={(e) => setShowHistory(e.target.checked)}
-          />{" "}
-          Include replaced history
-        </label>
-        {can("rate_rules.manage") && (
-          <Button onClick={() => (setForm(blankForm(unitId)), setNotice(""))}>Create rate</Button>
-        )}
-      </div>
-
-      {form && (
-        <section className="framed-tool profile-form" aria-label="Rate rule">
-          <h2>{form.replacesRateRuleId ? "Replace approved rate" : "New rate"}</h2>
-          {form.replacesRateRuleId ? (
-            <p>
-              Replaces {form.kind} rate {form.replacesRateRuleId} for {unitName(form.unitId)}. Unit
-              and kind are fixed.
-            </p>
-          ) : (
-            <>
-              {unitSelect(form.unitId, (v) => setForm({ ...form, unitId: v }), "Unit")}
-              <label className="field-label">
-                Kind
-                <select
-                  value={form.kind}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      kind: e.target.value as Kind,
-                      packages: e.target.value === "Base" ? form.packages : [],
-                    })
-                  }
-                >
-                  <option>Base</option>
-                  <option>Weekday</option>
-                  <option>Weekend</option>
-                  <option>Seasonal</option>
-                </select>
-              </label>
-            </>
-          )}
-          <div className="hero-actions">
-            <label className="field-label">
-              Effective from
-              <Input
-                type="date"
-                value={form.from}
-                onChange={(e) => setForm({ ...form, from: e.target.value })}
-              />
-            </label>
-            <label className="field-label">
-              Effective to (exclusive)
-              <Input
-                type="date"
-                value={form.to}
-                onChange={(e) => setForm({ ...form, to: e.target.value })}
-              />
-            </label>
-            <label className="field-label">
-              Valid until (inclusive)
-              <Input
-                type="date"
-                value={form.validUntil}
-                onChange={(e) => setForm({ ...form, validUntil: e.target.value })}
-              />
-            </label>
-          </div>
-          <div className="hero-actions">
-            {amountFields.map(([key, label]) => (
-              <label className="field-label" key={key}>
-                {label}
-                <Input
-                  inputMode="numeric"
-                  value={form.amounts[key]}
-                  onChange={(e) =>
-                    setForm({ ...form, amounts: { ...form.amounts, [key]: e.target.value } })
-                  }
-                />
-              </label>
-            ))}
-          </div>
-          {form.kind === "Base" && (
-            <fieldset aria-label="Packages">
-              <legend>Packages</legend>
-              {form.packages.map((p, i) => (
-                <div className="hero-actions" key={i}>
-                  <label className="field-label">
-                    Nights
-                    <select
-                      value={p.nights}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          packages: form.packages.map((x, j) =>
-                            j === i ? { ...x, nights: Number(e.target.value) } : x,
-                          ),
-                        })
-                      }
-                    >
-                      {packageNights.map((n) => (
-                        <option key={n} value={n}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field-label">
-                    Package amount (paise)
-                    <Input
-                      inputMode="numeric"
-                      value={p.amountPaise}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          packages: form.packages.map((x, j) =>
-                            j === i ? { ...x, amountPaise: e.target.value } : x,
-                          ),
-                        })
-                      }
+    <div className="ops-live">
+      <Section
+        title="Pricing"
+        description="Date-effective rate rules. Approved rates are never edited; revise them with a replacement."
+        actions={
+          can("rate_rules.manage") && (
+            <Button onClick={() => (setFormError(""), setForm(blankForm(unitId)), setNotice(""))}>
+              <Plus /> Create rate
+            </Button>
+          )
+        }
+      >
+        <Toolbar>
+          <label>
+            Room or bed
+            {unitPicker(unitId, setUnitId, "All units")}
+          </label>
+          <Check label="Include replaced history" checked={showHistory} onChange={setShowHistory} />
+        </Toolbar>
+        <Feedback error={error} notice={notice} onDismiss={() => (setError(""), setNotice(""))} />
+        {loading ? (
+          <Loading label="Loading rates…" />
+        ) : !rows.length ? (
+          <EmptyState
+            title="No rate rules"
+            description={
+              unitId
+                ? "This unit has no rates in the selected view."
+                : "Create a base rate for a unit, then approve it before quoting."
+            }
+          />
+        ) : (
+          <Table headers={["Rate", "Effective", "Nightly", "Packages", "Deposit", "Status", ""]}>
+            {rows.map((row) => {
+              const approved = Boolean(row["approvedAt"]);
+              const archived = row["archived"] === true;
+              const packages = (row["packages"] as Record<string, unknown>[] | undefined) ?? [];
+              return (
+                <tr key={row._id}>
+                  <td>
+                    <Cell primary={text(row["kind"])} secondary={unitName(row["unitId"])} />
+                  </td>
+                  <td className="ops-nowrap">
+                    <Cell
+                      primary={`${text(row["from"])} → ${text(row["to"])}`}
+                      secondary={`Valid until ${text(row["validUntil"])}`}
                     />
-                  </label>
-                  <Button
-                    variant="outline"
-                    onClick={() =>
-                      setForm({ ...form, packages: form.packages.filter((_, j) => j !== i) })
-                    }
-                  >
-                    Remove
-                  </Button>
-                </div>
-              ))}
-              {form.packages.length < packageNights.length && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    const next =
-                      packageNights.find((n) => !form.packages.some((p) => p.nights === n)) ?? 5;
-                    setForm({
-                      ...form,
-                      packages: [...form.packages, { nights: next, amountPaise: "" }],
-                    });
-                  }}
-                >
-                  Add package
-                </Button>
-              )}
-              {packageError(form.packages, form.kind) && (
-                <p className="validation-error">{packageError(form.packages, form.kind)}</p>
-              )}
-            </fieldset>
-          )}
-          <label className="field-label">
-            Source evidence
-            <Input
-              value={form.source}
-              onChange={(e) => setForm({ ...form, source: e.target.value })}
-            />
-          </label>
-          <div className="hero-actions">
-            <Button disabled={busy} onClick={() => void save()}>
-              Save rate
-            </Button>
-            <Button variant="outline" onClick={() => setForm(null)}>
-              Cancel
-            </Button>
-          </div>
-        </section>
-      )}
+                  </td>
+                  <td className="ops-num">
+                    {row["nightlyPaise"] !== undefined && row["nightlyPaise"] !== null
+                      ? inr(row["nightlyPaise"])
+                      : "—"}
+                  </td>
+                  <td>
+                    {packages.length
+                      ? packages
+                          .map((p) => `${text(p["nights"])}n ${inr(p["amountPaise"])}`)
+                          .join(", ")
+                      : "—"}
+                  </td>
+                  <td className="ops-num">
+                    <Cell
+                      primary={inr(row["depositPaise"])}
+                      secondary={`Max discount ${inr(row["maxDiscountPaise"])}`}
+                    />
+                  </td>
+                  <td>
+                    <Badge>{rateStatus(row)}</Badge>
+                  </td>
+                  <Actions>
+                    {!approved && !archived && can("rate_rules.approve") && (
+                      <Button size="sm" disabled={busy} onClick={() => void approve(row._id)}>
+                        Approve
+                      </Button>
+                    )}
+                    {approved && !archived && can("rate_rules.manage") && (
+                      <Button size="sm" variant="outline" onClick={() => replace(row)}>
+                        Revise
+                      </Button>
+                    )}
+                  </Actions>
+                </tr>
+              );
+            })}
+          </Table>
+        )}
+      </Section>
 
-      <section className="framed-tool profile-form" aria-label="Date-effective calculation">
-        <h2>Date-effective calculation</h2>
-        <div className="hero-actions">
-          {unitSelect(calc.unitId, (v) => setCalc({ ...calc, unitId: v }), "Unit")}
-          <label className="field-label">
-            Check-in
-            <Input
-              type="date"
-              value={calc.day}
-              onChange={(e) => setCalc({ ...calc, day: e.target.value })}
-            />
-          </label>
-          <label className="field-label">
-            Nights
-            <Input
-              type="number"
-              min={1}
-              max={28}
-              value={calc.nights}
-              onChange={(e) => setCalc({ ...calc, nights: e.target.value })}
-            />
-          </label>
-          <label className="field-label">
-            Quantity
-            <Input
-              type="number"
-              min={1}
-              value={calc.quantity}
-              onChange={(e) => setCalc({ ...calc, quantity: e.target.value })}
-            />
-          </label>
-          <label className="field-label">
-            Basis
-            <select
-              value={calc.basis}
-              onChange={(e) => setCalc({ ...calc, basis: e.target.value })}
-            >
-              <option>Nightly</option>
-              <option>Package</option>
-            </select>
-          </label>
-          <Button onClick={() => void calculate()}>Calculate</Button>
+      <Section
+        title="Price calculator"
+        description="Server calculation from approved rates: Seasonal, then Weekend/Weekday, then Base."
+      >
+        <div className="ops-calc">
+          <FormGrid columns={4}>
+            <Field label="Room or bed" wide>
+              {unitPicker(calc.unitId, (v) => setCalc({ ...calc, unitId: v }))}
+            </Field>
+            <Field label="Check-in">
+              <Input
+                type="date"
+                value={calc.day}
+                onChange={(e) => setCalc({ ...calc, day: e.target.value })}
+              />
+            </Field>
+            <Field label="Nights">
+              <Input
+                type="number"
+                min={1}
+                max={28}
+                value={calc.nights}
+                onChange={(e) => setCalc({ ...calc, nights: e.target.value })}
+              />
+            </Field>
+            <Field label="Quantity">
+              <Input
+                type="number"
+                min={1}
+                value={calc.quantity}
+                onChange={(e) => setCalc({ ...calc, quantity: e.target.value })}
+              />
+            </Field>
+            <Field label="Basis">
+              <Choice
+                value={calc.basis}
+                onChange={(e) => setCalc({ ...calc, basis: e.target.value })}
+              >
+                <option>Nightly</option>
+                <option>Package</option>
+              </Choice>
+            </Field>
+          </FormGrid>
+          <div className="ops-editor-footer">
+            <Button onClick={() => void calculate()}>Calculate</Button>
+          </div>
         </div>
         {result && (
           <div aria-label="Calculation result">
-            <p>
-              Rent {inr(result["rentPaise"])} for {text(result["nights"])} nights ·{" "}
-              {text(result["checkIn"])} → {text(result["checkOut"])} · deposit{" "}
-              {inr(result["depositPaise"])} · max discount {inr(result["maxDiscountPaise"])}
-            </p>
-            {((result["appliedRates"] as Record<string, unknown>[] | undefined) ?? []).map(
-              (r, i) => (
-                <p key={i}>
-                  {text(r["kind"])} · {text(r["from"])} → {text(r["to"])} · {inr(r["amountPaise"])}
-                  {r["packageNights"]
-                    ? ` (${text(r["packageNights"])}-night package)`
-                    : " per night"}
-                </p>
-              ),
+            <Details
+              items={[
+                ["Rent", inr(result["rentPaise"])],
+                ["Stay", `${text(result["checkIn"])} → ${text(result["checkOut"])}`],
+                ["Nights", text(result["nights"])],
+                ["Deposit", inr(result["depositPaise"])],
+                ["Max discount", inr(result["maxDiscountPaise"])],
+              ]}
+            />
+            {applied.length > 0 && (
+              <Table headers={["Applied rate", "From", "To", "Amount"]}>
+                {applied.map((r, i) => (
+                  <tr key={i}>
+                    <td>{text(r["kind"])}</td>
+                    <td>{text(r["from"])}</td>
+                    <td>{text(r["to"])}</td>
+                    <td className="ops-num">
+                      {inr(r["amountPaise"])}
+                      {r["packageNights"]
+                        ? ` (${text(r["packageNights"])}-night package)`
+                        : " / night"}
+                    </td>
+                  </tr>
+                ))}
+              </Table>
             )}
           </div>
         )}
-      </section>
+      </Section>
 
-      {loading ? (
-        <p role="status">Loading…</p>
-      ) : !rows.length ? (
-        <p>No live rate rules found.</p>
-      ) : (
-        <div className="framed-tool">
-          {rows.map((row) => {
-            const approved = Boolean(row["approvedAt"]);
-            const archived = row["archived"] === true;
-            const packages = (row["packages"] as Record<string, unknown>[] | undefined) ?? [];
-            return (
-              <article key={row._id} className="ops-row-actions">
-                <div>
-                  <strong>
-                    {text(row["kind"])} · {unitName(row["unitId"])}
-                  </strong>
-                  <small>
-                    {text(row["from"])} → {text(row["to"])} · valid until {text(row["validUntil"])}{" "}
-                    ·{" "}
-                    {row["nightlyPaise"] !== undefined && row["nightlyPaise"] !== null
-                      ? `${inr(row["nightlyPaise"])}/night`
-                      : "packages only"}
-                    {packages.length
-                      ? ` · packages ${packages.map((p) => `${text(p["nights"])}n ${inr(p["amountPaise"])}`).join(", ")}`
-                      : ""}{" "}
-                    · deposit {inr(row["depositPaise"])} · max discount{" "}
-                    {inr(row["maxDiscountPaise"])} · {text(row["source"])}
-                    {row["replacesRateRuleId"]
-                      ? ` · replaces ${text(row["replacesRateRuleId"])}`
-                      : ""}{" "}
-                    · {archived ? "Replaced (history)" : approved ? "Approved" : "Pending approval"}
-                  </small>
+      <FormDialog
+        open={form !== null}
+        wide
+        title={form?.replacesRateRuleId ? "Replace approved rate" : "New rate"}
+        description={
+          form?.replacesRateRuleId
+            ? `Replaces the ${form.kind} rate for ${unitName(form.unitId)}. Unit and kind are fixed; the original stays as history once the replacement is approved.`
+            : "New rates need approval before they price quotations. Amounts are in paise."
+        }
+        error={formError}
+        busy={busy}
+        submitLabel="Save rate"
+        onClose={() => setForm(null)}
+        onSubmit={() => void save()}
+      >
+        {form && (
+          <>
+            <h3>Rate</h3>
+            <FormGrid columns={3}>
+              {!form.replacesRateRuleId && (
+                <>
+                  <Field label="Room or bed" wide>
+                    {unitPicker(form.unitId, (v) => setForm({ ...form, unitId: v }))}
+                  </Field>
+                  <Field label="Kind">
+                    <Choice
+                      value={form.kind}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          kind: e.target.value as Kind,
+                          packages: e.target.value === "Base" ? form.packages : [],
+                        })
+                      }
+                    >
+                      <option>Base</option>
+                      <option>Weekday</option>
+                      <option>Weekend</option>
+                      <option>Seasonal</option>
+                    </Choice>
+                  </Field>
+                </>
+              )}
+              <Field label="Effective from">
+                <Input
+                  type="date"
+                  value={form.from}
+                  onChange={(e) => setForm({ ...form, from: e.target.value })}
+                />
+              </Field>
+              <Field label="Effective to (exclusive)">
+                <Input
+                  type="date"
+                  value={form.to}
+                  onChange={(e) => setForm({ ...form, to: e.target.value })}
+                />
+              </Field>
+              <Field label="Valid until (inclusive)">
+                <Input
+                  type="date"
+                  value={form.validUntil}
+                  onChange={(e) => setForm({ ...form, validUntil: e.target.value })}
+                />
+              </Field>
+            </FormGrid>
+            <h3>Amounts (paise)</h3>
+            <FormGrid columns={3}>
+              {amountFields.map(([key, label]) => (
+                <Field label={label} key={key}>
+                  <Input
+                    inputMode="numeric"
+                    value={form.amounts[key]}
+                    onChange={(e) =>
+                      setForm({ ...form, amounts: { ...form.amounts, [key]: e.target.value } })
+                    }
+                  />
+                </Field>
+              ))}
+            </FormGrid>
+            {form.kind === "Base" && (
+              <>
+                <h3>Packages</h3>
+                <div className="ops-lines">
+                  {form.packages.map((p, i) => (
+                    <FormGrid columns={3} key={i}>
+                      <Field label="Nights">
+                        <Choice
+                          value={String(p.nights)}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              packages: form.packages.map((x, j) =>
+                                j === i ? { ...x, nights: Number(e.target.value) } : x,
+                              ),
+                            })
+                          }
+                        >
+                          {packageNights.map((n) => (
+                            <option key={n} value={n}>
+                              {n}
+                            </option>
+                          ))}
+                        </Choice>
+                      </Field>
+                      <Field label="Package amount (paise)">
+                        <Input
+                          inputMode="numeric"
+                          value={p.amountPaise}
+                          onChange={(e) =>
+                            setForm({
+                              ...form,
+                              packages: form.packages.map((x, j) =>
+                                j === i ? { ...x, amountPaise: e.target.value } : x,
+                              ),
+                            })
+                          }
+                        />
+                      </Field>
+                      <div className="ops-field-action">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() =>
+                            setForm({
+                              ...form,
+                              packages: form.packages.filter((_, j) => j !== i),
+                            })
+                          }
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    </FormGrid>
+                  ))}
+                  {!form.packages.length && (
+                    <p className="ops-note">No packages. Nightly pricing applies.</p>
+                  )}
                 </div>
-                {!approved && !archived && can("rate_rules.manage") && (
-                  <Button variant="outline" disabled={busy} onClick={() => void approve(row._id)}>
-                    Approve
+                {form.packages.length < packageNights.length && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => {
+                      const next =
+                        packageNights.find((n) => !form.packages.some((p) => p.nights === n)) ?? 5;
+                      setForm({
+                        ...form,
+                        packages: [...form.packages, { nights: next, amountPaise: "" }],
+                      });
+                    }}
+                  >
+                    <Plus /> Add package
                   </Button>
                 )}
-                {approved && !archived && can("rate_rules.manage") && (
-                  <Button variant="outline" onClick={() => replace(row)}>
-                    Revise
-                  </Button>
+                {packageError(form.packages, form.kind) && (
+                  <p className="ops-feedback error mt-3">
+                    {packageError(form.packages, form.kind)}
+                  </p>
                 )}
-              </article>
-            );
-          })}
-        </div>
-      )}
-    </main>
+              </>
+            )}
+            <h3>Evidence</h3>
+            <Field label="Source evidence" hint="Where this rate was agreed or published.">
+              <Input
+                value={form.source}
+                onChange={(e) => setForm({ ...form, source: e.target.value })}
+              />
+            </Field>
+          </>
+        )}
+      </FormDialog>
+    </div>
   );
 }

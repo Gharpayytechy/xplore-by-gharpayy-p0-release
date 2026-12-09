@@ -125,7 +125,7 @@ export function blankEnquiry(): Enquiry {
     homePreferences: "",
     purpose: "",
     channel: "WhatsApp manual",
-    owner: "Operator A",
+    owner: "Staff A",
     stage: "New",
     consent: "Unknown",
     created: today(),

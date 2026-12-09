@@ -9,7 +9,7 @@ import {
 } from "../dist/auth/policy.js";
 import { loadSchemaManifest } from "../dist/database/schema-manifest.js";
 
-test("the six manifest roles are isolated by portal and unapproved permissions are denied", () => {
+test("the four manifest roles are isolated by portal and unapproved permissions are denied", () => {
   const manifest = loadSchemaManifest();
   for (const role of manifest.roles) {
     for (const [portal, { roles }] of Object.entries(manifest.portals)) {
@@ -31,6 +31,91 @@ test("the six manifest roles are isolated by portal and unapproved permissions a
     }
   }
   assert.deepEqual(permissionsFor("__proto__", "Company", "Full"), []);
+});
+
+const superAdminOnly = [
+  "accounts.list",
+  "accounts.create",
+  "accounts.edit",
+  "accounts.reset",
+  "accounts.activate",
+  "accounts.deactivate",
+  "accounts.revoke",
+  "credentials.change",
+  "properties.publish",
+  "properties.archive",
+  "ownership.grant",
+  "ownership.revoke",
+  "units.archive",
+  "rate_rules.approve",
+  "quotes.approve",
+  "finance.issue",
+  "finance.adjust",
+  "cohorts.approve",
+  "settings.manage",
+];
+const staffAllowed = [
+  "properties.view",
+  "properties.create",
+  "properties.edit",
+  "properties.review",
+  "ownership.view",
+  "ownership.manage",
+  "ownership.review",
+  "units.view",
+  "units.create",
+  "units.edit",
+  "enquiries.view",
+  "enquiries.manage",
+  "availability.view",
+  "availability.manage",
+  "rate_rules.view",
+  "rate_rules.manage",
+  "quotes.create",
+  "quotes.view",
+  "quotes.share",
+  "bookings.view",
+  "bookings.manage",
+  "finance.view",
+  "finance.draft",
+  "finance.collect",
+  "tasks.view",
+  "tasks.manage",
+  "cohorts.view",
+  "cohorts.manage",
+  "settings.view",
+  "reports.view",
+];
+
+test("exactly four roles exist and the approved Staff and Super Admin matrix holds", () => {
+  const manifest = loadSchemaManifest();
+  assert.deepEqual([...manifest.roles].sort(), [
+    "Customer",
+    "Property Owner",
+    "Staff",
+    "Super Admin",
+  ]);
+  assert.deepEqual([...manifest.portals.Company.roles].sort(), ["Staff", "Super Admin"]);
+  assert.deepEqual([...manifest.superAdminManagedRoles].sort(), ["Property Owner", "Staff"]);
+  assert.ok(!manifest.superAdminAccountActions.includes("issueTemporaryPassword"));
+  for (const old of ["Operator", "Manager", "Reviewer"]) {
+    assert.ok(!manifest.roles.includes(old));
+    assert.deepEqual(permissionsFor(old, "Company", "Full"), []);
+    assert.equal(canUsePortal(old, "Company"), false);
+  }
+  const staff = { userId: "synthetic", role: "Staff", portal: "Company", purpose: "Full" };
+  const admin = { ...staff, role: "Super Admin" };
+  assert.deepEqual(
+    [...permissionsFor("Staff", "Company", "Full")].sort(),
+    [...staffAllowed].sort(),
+  );
+  for (const permission of staffAllowed) assert.equal(hasPermission(admin, permission), true);
+  for (const permission of superAdminOnly) {
+    assert.equal(hasPermission(staff, permission), false, `Staff ${permission}`);
+    assert.equal(hasPermission(admin, permission), true, `Super Admin ${permission}`);
+  }
+  assert.deepEqual(permissionsFor("Staff", "External", "Full"), []);
+  assert.deepEqual(permissionsFor("Property Owner", "Company", "Full"), []);
 });
 
 test("authentication and role middleware reject missing, foreign-portal and restricted principals", async () => {

@@ -1,0 +1,28 @@
+{
+  "database": "xplore_dev",
+  "collection": "property_ownerships",
+  "capturedBefore": "approved live_owner_property_unique replacement",
+  "indexes": [
+    {
+      "v": 2,
+      "key": { "_id": 1 },
+      "name": "_id_"
+    },
+    {
+      "v": 2,
+      "key": { "propertyId": 1, "archived": 1, "onboardingStatus": 1 },
+      "name": "property_onboarding"
+    },
+    {
+      "v": 2,
+      "key": { "ownerUserId": 1, "propertyId": 1 },
+      "name": "active_grant_unique",
+      "unique": true,
+      "partialFilterExpression": {
+        "accessStatus": "Active",
+        "archived": false,
+        "ownerUserId": { "$exists": true }
+      }
+    }
+  ]
+}

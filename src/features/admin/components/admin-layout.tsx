@@ -30,47 +30,66 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { canOpen } from "./nav-access";
 
 export const adminLinks = [
-  { path: "/admin", label: "Overview", icon: Activity },
-  { path: "/admin/properties", label: "Properties", icon: Building2 },
-  { path: "/admin/inventory", label: "Inventory", icon: CalendarDays },
-  { path: "/admin/enquiries", label: "Enquiries", icon: Inbox },
-  { path: "/admin/quotes", label: "Quotes", icon: FileText },
-  { path: "/admin/invoices", label: "Invoices", icon: FileText },
-  { path: "/admin/bookings", label: "Bookings", icon: KeyRound },
-  { path: "/admin/relocation", label: "Relocation", icon: BriefcaseBusiness },
-  { path: "/admin/owners", label: "Owners", icon: Users },
-  { path: "/admin/tasks", label: "Tasks", icon: ListChecks },
-  { path: "/admin/reports", label: "Reports", icon: BarChart3 },
-  { path: "/admin/settings", label: "Settings", icon: Settings2 },
+  { path: "/admin", label: "Overview", icon: Activity, needs: null },
+  { path: "/admin/properties", label: "Properties", icon: Building2, needs: "properties.view" },
+  { path: "/admin/inventory", label: "Inventory", icon: CalendarDays, needs: "units.view" },
+  { path: "/admin/enquiries", label: "Enquiries", icon: Inbox, needs: "enquiries.view" },
+  { path: "/admin/quotes", label: "Quotes", icon: FileText, needs: "quotes.view" },
+  { path: "/admin/invoices", label: "Invoices", icon: FileText, needs: "finance.view" },
+  { path: "/admin/bookings", label: "Bookings", icon: KeyRound, needs: "bookings.view" },
+  {
+    path: "/admin/relocation",
+    label: "Relocation",
+    icon: BriefcaseBusiness,
+    needs: "cohorts.view",
+  },
+  { path: "/admin/owners", label: "Owners", icon: Users, needs: "ownership.view" },
+  { path: "/admin/tasks", label: "Tasks", icon: ListChecks, needs: "tasks.view" },
+  { path: "/admin/reports", label: "Reports", icon: BarChart3, needs: "reports.view" },
+  { path: "/admin/settings", label: "Settings", icon: Settings2, needs: "settings.view" },
 ] as const;
 
 /**
  * Live operations shell. Every page under it reads and writes the server; there is no
  * browser-local training workspace, undo or reset behind the console.
  */
-export function AdminLayout() {
+export function AdminLayout({
+  account,
+  children,
+  permissions,
+}: {
+  /** The session's permissions; navigation shows only the pages they open. */
+  permissions?: readonly string[];
+  /** Signed-in account controls rendered in the console header. */
+  account?: ReactNode;
+  /** Page content; defaults to the routed outlet. */
+  children?: ReactNode;
+} = {}) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const path = useRouterState({ select: (s) => s.location.pathname });
   const nav = (mini = false) => (
     <nav aria-label="Operations navigation">
-      {adminLinks.map((item) => (
-        <Button
-          key={item.path}
-          asChild
-          variant="ghost"
-          title={item.label}
-          className={path === item.path ? "ops-nav-item active" : "ops-nav-item"}
-        >
-          <Link to={item.path} onClick={() => setDrawer(false)}>
-            <item.icon />
-            {!mini && <span>{item.label}</span>}
-          </Link>
-        </Button>
-      ))}
+      {adminLinks
+        .filter((item) => !permissions || canOpen(item.path, permissions))
+        .map((item) => (
+          <Button
+            key={item.path}
+            asChild
+            variant="ghost"
+            title={item.label}
+            className={path === item.path ? "ops-nav-item active" : "ops-nav-item"}
+          >
+            <Link to={item.path} activeOptions={{ exact: true }} onClick={() => setDrawer(false)}>
+              <item.icon />
+              {!mini && <span>{item.label}</span>}
+            </Link>
+          </Button>
+        ))}
     </nav>
   );
   return (
@@ -116,7 +135,8 @@ export function AdminLayout() {
             </Button>
             <span>Operations console</span>
           </div>
-          <div className="flex gap-2 items-center">
+          <div className="ops-header-actions">
+            {account}
             <Button asChild variant="outline" className="ops-customer-link">
               <Link to="/">
                 Customer site <ArrowUpRight />
@@ -124,9 +144,7 @@ export function AdminLayout() {
             </Button>
           </div>
         </header>
-        <main className="ops-main">
-          <Outlet />
-        </main>
+        <main className="ops-main">{children ?? <Outlet />}</main>
         <footer className="ops-footer">
           <span>Changes are recorded in the server audit trail</span>
         </footer>
@@ -138,6 +156,7 @@ export function AdminLayout() {
             <SheetDescription>Live operations console</SheetDescription>
           </SheetHeader>
           {nav()}
+          {account && <div className="ops-drawer-account">{account}</div>}
         </SheetContent>
       </Sheet>
     </div>

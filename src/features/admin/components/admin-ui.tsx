@@ -198,7 +198,7 @@ export function PropertySelect({
   );
 }
 
-export function OperatorSelect({
+export function StaffSelect({
   value,
   onChange,
 }: {

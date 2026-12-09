@@ -136,6 +136,7 @@ function RootComponent() {
     select: (s) =>
       s.location.pathname === "/admin" ||
       s.location.pathname.startsWith("/admin/") ||
+      s.location.pathname === "/owner" ||
       s.location.pathname === "/stay-request" ||
       s.location.pathname === "/stay-here" ||
       s.location.pathname.startsWith("/stay-here/"),

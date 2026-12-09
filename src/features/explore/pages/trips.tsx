@@ -1,3 +1,4 @@
+import { usePublishedProperties } from "@/features/explore/data/live-catalogue";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -10,12 +11,7 @@ import { Input } from "@/components/ui/input";
 import { SupportDialog } from "@/features/explore/components/explore-shell";
 import { EmptyState } from "@/features/explore/components/shared";
 import { PropertyPhoto } from "@/features/explore/components/stay-card";
-import {
-  type DemoTrip,
-  contactLink,
-  inventory,
-  searchDefaults,
-} from "@/features/explore/domain/inventory";
+import { type DemoTrip, contactLink, searchDefaults } from "@/features/explore/domain/inventory";
 import { useDemo } from "@/features/explore/state/demo-state";
 import { dateError, nights } from "@/lib/stay-dates";
 import { Link } from "@tanstack/react-router";
@@ -23,6 +19,7 @@ import { ArrowRight, CalendarDays, MessageCircle } from "lucide-react";
 import { useState } from "react";
 
 export function TripsPage() {
+  const { properties } = usePublishedProperties();
   const { state, ready, extend, reset } = useDemo();
   const [support, setSupport] = useState(false);
   const [extension, setExtension] = useState<DemoTrip | null>(null);
@@ -64,7 +61,7 @@ export function TripsPage() {
       ) : (
         <div className="trip-list">
           {state.trips.map((t) => {
-            const p = inventory.find((p) => p.id === t.stayId);
+            const p = properties.find((p) => p.id === t.stayId);
             if (!p) return null;
             const search = {
               ...searchDefaults,

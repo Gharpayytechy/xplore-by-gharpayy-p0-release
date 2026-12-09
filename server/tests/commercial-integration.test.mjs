@@ -172,8 +172,17 @@ test(
         };
       }
       const login = async (email, password) =>
-        (await call("/auth/company/login", 200, { method: "POST", body: { email, password } }))
-          .cookie;
+        (
+          await call("/auth/company/login", 200, {
+            method: "POST",
+            body: {
+              email,
+              password,
+              role:
+                (await connection.db.collection("users").findOne({ email }))?.role ?? "Customer",
+            },
+          })
+        ).cookie;
       const admin = await login(adminEmail, adminPassword);
       const as = (cookie) => ({
         get: (p, s = 200) => call(p, s, { cookie }).then((r) => r.data),
@@ -184,36 +193,29 @@ test(
       });
       const A = as(admin);
       async function staff(role, email) {
+        const initial = secret();
         const created = await A.post("/staff/users", {
           email,
           displayName: `Synthetic ${role}`,
-          mobile:
-            role === "Manager" ? "9000000003" : role === "Operator" ? "9000000004" : "9000000005",
+          mobile: email.startsWith("staff2") ? "9000000004" : "9000000003",
           role,
+          password: initial,
+          confirmPassword: initial,
         });
-        const temporary = await login(email, created.temporaryPassword);
-        const permanent = secret();
-        const changed = await call("/auth/company/password", 200, {
-          method: "POST",
-          cookie: temporary,
-          body: { password: permanent, confirmPassword: permanent },
-        });
-        return as(changed.cookie);
+        assert.equal(created.temporaryPassword, undefined);
+        return as(await login(email, initial));
       }
-      const manager = await staff("Manager", "manager@example.test");
-      const operator = await staff("Operator", "operator@example.test");
-      const reviewer = await staff("Reviewer", "reviewer@example.test");
+      // Two Staff accounts: Staff is a multi-user role.
+      const S = await staff("Staff", "staff@example.test");
+      const S2 = await staff("Staff", "staff2@example.test");
 
       // Fixtures: one property, a room with one child bed, confirmed availability, enquiries.
       const property = await A.post("/properties", {
-        publicId: "synthetic-property",
         name: "Synthetic Property",
         locality: "Test",
         roomOptions: ["Room"],
         publishedFacts: [],
-        photos: [],
         provenance: [],
-        state: "Draft",
       });
       const room = await A.post("/units", {
         propertyId: property._id,
@@ -350,7 +352,8 @@ test(
       for (const r of [baseRule, weekend, seasonal, bedBase])
         await A.post(`/rate-rules/${r._id}/approve`, {});
       await A.post(`/rate-rules/${baseRule._id}/approve`, {}, 409);
-      await operator.post("/rate-rules", {}, 403);
+      await S.post("/rate-rules", {}, 400); // Staff may draft rules (body invalid here)
+      await S.post(`/rate-rules/${baseRule._id}/approve`, {}, 403); // approval is Super Admin only
 
       const price = (unitId, checkIn, nights, basis = "Nightly") =>
         A.get(
@@ -450,7 +453,7 @@ test(
         });
         assert.equal(response.status, 400, `invalid snapshot accepted: ${name}`);
       }
-      await operator.post("/quotes", quoteBody(E1, room._id, D0, day(21), good), 403);
+      await S.post("/quotes", {}, 400); // Staff may draft quotations (body invalid here)
       const multiLine = snapshot({
         rates: nightly.appliedRates,
         rent: BigInt(nightly.rentPaise),
@@ -477,7 +480,7 @@ test(
       });
       assert.equal(edited.snapshot.terms, "Edited terms");
       assert.equal(edited.snapshot.lines.length, 2);
-      // Custom pricing can only be granted by quotes.manage holders (Super Admin, Manager).
+      // Custom pricing can only be granted by quotes.approve holders (Super Admin only).
       const custom = snapshot({
         rates: nightly.appliedRates,
         rent: 700000n,
@@ -485,10 +488,8 @@ test(
         customApproved: true,
         customReason: "Corporate approval",
       });
-      const customQuote = await manager.post(
-        "/quotes",
-        quoteBody(E2, room._id, D0, day(21), custom),
-      );
+      await S.post("/quotes", quoteBody(E2, room._id, D0, day(21), custom), 403);
+      const customQuote = await A.post("/quotes", quoteBody(E2, room._id, D0, day(21), custom));
       assert.equal(customQuote.snapshot.basis, "Custom");
       // Tampered stored snapshot is rejected at approval.
       await connection.db
@@ -498,12 +499,12 @@ test(
           { $set: { "snapshot.totalPaise": 1n } },
         );
       await A.post(`/quotes/${customQuote._id}/approve`, {}, 400);
+      await S.post(`/quotes/${q1._id}/approve`, {}, 403);
       const approved = await A.post(`/quotes/${q1._id}/approve`, {});
       assert.equal(approved.status, "Approved");
       await A.patch(`/quotes/${q1._id}`, { snapshot: multiLine }, 409);
       await A.post(`/quotes/${q1._id}/approve`, {}, 409);
-      await reviewer.post(`/quotes/${q1._id}/share`, {}, 403);
-      await A.post(`/quotes/${q1._id}/share`, {});
+      await S2.post(`/quotes/${q1._id}/share`, {}); // Staff share approved quotations
       await A.post(
         `/quotes/${q1._id}/revise`,
         { snapshot: invalidSnapshots.fabricated, expiresAt },
@@ -650,7 +651,7 @@ test(
         400,
       );
       await A.post("/invoices", doc({ bookingId: booking._id, snapshot: {} }), 400);
-      await operator.post("/invoices", doc({ bookingId: booking._id }), 403);
+      await S.post("/invoices", doc({ bookingId: booking._id, snapshot: {} }), 400); // may draft
       const invoice = await A.post("/invoices", doc({ bookingId: booking._id }));
       await A.post("/invoices", doc({ bookingId: booking._id }), 409);
       const proforma = await A.post("/invoices", doc({ kind: "Pro forma" }));
@@ -666,6 +667,7 @@ test(
       });
       assert.equal(editedInvoice.issuer.entity, "Edited Issuer");
       assert.equal(String(editedInvoice.snapshot.totalPaise), String(q2.snapshot.totalPaise));
+      await S.post(`/invoices/${invoice._id}/issue`, {}, 403);
       const issued = await A.post(`/invoices/${invoice._id}/issue`, {});
       assert.match(issued.number, /^INV-\d+$/);
       await A.patch(`/invoices/${invoice._id}`, { dueDate: day(12) }, 409);
@@ -707,11 +709,12 @@ test(
         pay({ kind: "Collection", chargePaise: "0", depositPaise: "500001" }),
         409,
       );
-      await operator.post(
-        "/payments",
-        pay({ kind: "Collection", chargePaise: "1", depositPaise: "0" }),
-        403,
-      );
+      for (const kind of ["Refund", "Credit", undefined, "collection"])
+        await S.post(
+          "/payments",
+          { ...pay({ kind: "Collection", chargePaise: "1", depositPaise: "0" }), kind },
+          403,
+        );
       await call("/payments", 403, {
         method: "POST",
         cookie: admin,
@@ -885,6 +888,7 @@ test(
         "300000",
       );
       // Void requires a reason and a settled ledger.
+      await S.post(`/invoices/${invoice._id}/void`, { reason: "Staff" }, 403);
       await A.post(`/invoices/${invoice._id}/void`, {}, 400);
       await A.post(`/invoices/${invoice._id}/void`, { reason: "Wrong document" }, 409);
       const voided = await A.post(`/invoices/${proforma._id}/void`, {
@@ -892,8 +896,8 @@ test(
       });
       assert.equal(voided.voidReason, "Superseded by invoice");
       assert.ok(voided.number, "issued number preserved on void");
-      await reviewer.get("/invoices", 403);
-      await reviewer.get("/payments", 403);
+      assert.ok((await S.get("/invoices")).length > 0, "Staff read invoices");
+      await S.get("/payments");
 
       // ---------------- Cohorts ----------------
       const cohort = {
@@ -911,10 +915,11 @@ test(
       await A.post("/cohorts", { ...cohort, funding: "Company" }, 400);
       await A.post("/cohorts", { ...cohort, checkOut: D0 }, 400);
       await A.post("/cohorts", { ...cohort, quoteId: q1._id }, 409);
-      await operator.post("/cohorts", cohort, 403);
-      const c = await A.post("/cohorts", cohort);
+      const c = await S.post("/cohorts", cohort); // Staff manage cohort requests
       assert.equal(c.approval, "Requested");
       assert.equal((await A.patch(`/cohorts/${c._id}`, { members: 6 })).members, 6);
+      await S.post(`/cohorts/${c._id}/approve`, {}, 403);
+      await S.post(`/cohorts/${c._id}/decline`, {}, 403);
       await A.post(`/cohorts/${c._id}/approve`, {});
       await A.patch(`/cohorts/${c._id}`, { members: 7 }, 409);
       await A.post(`/cohorts/${c._id}/decline`, {}, 409);
@@ -924,7 +929,7 @@ test(
 
       // ---------------- Settings ----------------
       const settings = { zones: ["North", "South"], hours: { open: "09:00", close: "18:00" } };
-      await manager.patch("/settings", settings, 403);
+      await S.patch("/settings", settings, 403);
       await A.patch("/settings", { ...settings, hours: { open: "18:00", close: "09:00" } }, 400);
       await A.patch("/settings", { ...settings, zones: ["North", "North"] }, 400);
       await A.patch(
@@ -952,12 +957,12 @@ test(
       assert.equal(kept.finance.paymentInstruction, "Synthetic instruction");
       assert.equal((await A.get("/settings")).finance.paymentInstruction, "Synthetic instruction");
       assert.equal(
-        (await manager.get("/settings")).finance.paymentInstruction,
+        (await S.get("/settings")).finance.paymentInstruction,
         undefined,
         "restricted from non-editors",
       );
       assert.equal(kept.finance.paymentVerified, true);
-      assert.equal((await manager.get("/settings")).zones.length, 2);
+      assert.equal((await S.get("/settings")).zones.length, 2);
 
       // ---------------- Reports ----------------
       const me = (await A.get("/auth/company/session")).user.id;
@@ -984,7 +989,7 @@ test(
         "tasks",
         "cohorts",
       ]) {
-        const report = await manager.get(`/reports/${kind}?from=${day(-1)}&to=${day(2)}`);
+        const report = await S.get(`/reports/${kind}?from=${day(-1)}&to=${day(2)}`);
         assert.equal(report.kind, kind);
         const csv = await call(`/reports/${kind}?format=csv`, 200, { cookie: admin });
         assert.match(csv.response.headers.get("content-type"), /^text\/csv/);
@@ -999,7 +1004,7 @@ test(
       assert.equal((await A.get(`/reports/tasks?from=${day(5)}&to=${day(6)}`)).count, 0);
       await A.get("/reports/finance?from=2026-02-30", 400);
       await A.get("/reports/__proto__", 404);
-      await reviewer.get("/reports/finance", 403);
+      assert.equal((await S.get("/reports/finance")).kind, "finance"); // read-only reports
       await call("/reports/finance", 401);
 
       // ---------------- Audit and storage ----------------
@@ -1092,16 +1097,17 @@ test(
         cookie ??= r.headers.get("set-cookie")?.split(";")[0];
         return text ? JSON.parse(text).data : undefined;
       }
-      await call("/auth/company/login", 200, "POST", { email: "admin@example.test", password });
+      await call("/auth/company/login", 200, "POST", {
+        email: "admin@example.test",
+        password,
+        role: "Super Admin",
+      });
       const property = await call("/properties", 200, "POST", {
-        publicId: "p",
         name: "P",
         locality: "L",
         roomOptions: [],
         publishedFacts: [],
-        photos: [],
         provenance: [],
-        state: "Draft",
       });
       const unit = await call("/units", 200, "POST", {
         propertyId: property._id,

@@ -133,7 +133,7 @@ test(
       const login = await fetch(base + "/auth/company/login", {
         method: "POST",
         headers,
-        body: JSON.stringify({ email: adminEmail, password: adminPassword }),
+        body: JSON.stringify({ email: adminEmail, password: adminPassword, role: "Super Admin" }),
       });
       assert.equal(login.status, 200);
       const cookie = login.headers.get("set-cookie").split(";")[0];

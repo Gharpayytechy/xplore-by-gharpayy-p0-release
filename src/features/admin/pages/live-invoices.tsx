@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/features/auth/api";
 import { type Issuer, issuerPayload, matchingBookings } from "@/features/admin/live/forms";
@@ -16,6 +17,23 @@ import {
   usePermissions,
   validDay,
 } from "@/features/admin/live/commercial";
+import {
+  Actions,
+  Badge,
+  Cell,
+  Check,
+  Details,
+  EmptyState,
+  Feedback,
+  Field,
+  FormDialog,
+  FormGrid,
+  LivePage,
+  Loading,
+  Section,
+  Table,
+} from "@/features/admin/live/ui";
+import { Choice } from "@/features/admin/live/choice";
 
 interface DocumentForm {
   mode: "create" | "edit";
@@ -51,7 +69,13 @@ const blankPayment = (invoiceId = "", kind: PaymentKind = "Collection"): Payment
 
 export function LiveInvoicesPage() {
   const can = usePermissions();
-  const manage = can("finance.manage");
+  // Staff draft documents and record collections; issuing, voiding, refunds and credits are
+  // Super Admin only. The server enforces the same split.
+  const draft = can("finance.draft");
+  const collect = can("finance.collect");
+  const issue = can("finance.issue");
+  const adjust = can("finance.adjust");
+  const manage = draft || collect;
   const [rows, setRows] = useState<Row[]>([]);
   const [quotes, setQuotes] = useState<Row[]>([]);
   const [bookings, setBookings] = useState<Row[]>([]);
@@ -267,411 +291,442 @@ export function LiveInvoicesPage() {
     return q ? `${text(q["seriesNumber"])} v${text(q["version"])}` : text(id);
   };
 
+  const dialogOpen = Boolean(doc || voiding || payment);
+  const closeAll = () => (setError(""), setDoc(null), setVoiding(null), setVoidReason(""));
+  const total = (r: Row) => inr(((r["snapshot"] ?? {}) as Record<string, unknown>)["totalPaise"]);
+
   return (
-    <main className="page-width account-page">
-      <p className="eyebrow">LIVE OPERATIONS</p>
-      <h1>Invoices &amp; collections</h1>
-      <p>
-        Documents take their amounts from approved quotations. Issued documents are immutable; the
-        ledger is append-only.
-      </p>
-      {error && (
-        <p role="alert" className="validation-error">
-          {error}
-        </p>
-      )}
-      {notice && <p role="status">{notice}</p>}
-      {manage && (
-        <div className="hero-actions">
-          <Button onClick={() => void startCreate()}>Create document</Button>
-          <Button variant="outline" onClick={() => void openPayment()}>
-            Record collection, refund or credit
-          </Button>
-        </div>
-      )}
-
-      {doc && (
-        <section className="framed-tool profile-form" aria-label="Invoice document">
-          <h2>{doc.mode === "create" ? "New document" : "Edit draft"}</h2>
-          {doc.mode === "create" ? (
-            <>
-              <label className="field-label">
-                Document kind
-                <select
-                  value={doc.kind}
-                  onChange={(e) =>
-                    setDoc({ ...doc, kind: e.target.value as DocumentForm["kind"], bookingId: "" })
-                  }
-                >
-                  <option>Invoice</option>
-                  <option>Pro forma</option>
-                </select>
-              </label>
-              <label className="field-label">
-                Approved quotation
-                <select
-                  value={doc.quoteId}
-                  onChange={(e) => setDoc({ ...doc, quoteId: e.target.value, bookingId: "" })}
-                >
-                  <option value="">Select quotation</option>
-                  {eligibleQuotes.map((q) => (
-                    <option key={q._id} value={q._id}>
-                      {text(q["seriesNumber"])} v{text(q["version"])} · {text(q["checkIn"])} →{" "}
-                      {text(q["checkOut"])} ·{" "}
-                      {inr(((q["snapshot"] ?? {}) as Record<string, unknown>)["totalPaise"])}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field-label">
-                Reservation {doc.kind === "Invoice" ? "(required)" : "(optional)"}
-                <select
-                  value={doc.bookingId}
-                  onChange={(e) => setDoc({ ...doc, bookingId: e.target.value })}
-                >
-                  <option value="">
-                    {doc.kind === "Invoice" ? "Select reservation" : "No reservation"}
-                  </option>
-                  {bookingOptions.map((b) => (
-                    <option key={b._id} value={b._id}>
-                      {text(b["status"])} · {text(b["checkIn"])} → {text(b["checkOut"])}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {doc.quoteId && doc.kind === "Invoice" && !bookingOptions.length && (
-                <p>No confirmed reservation matches this quotation yet.</p>
-              )}
-            </>
-          ) : (
-            <p>
-              {doc.kind} for {quoteLabel(doc.quoteId)} · amounts are fixed by the quotation
-            </p>
-          )}
-          <div className="hero-actions">
-            <label className="field-label">
-              Document date
-              <Input
-                type="date"
-                value={doc.documentDate}
-                onChange={(e) => setDoc({ ...doc, documentDate: e.target.value })}
-              />
-            </label>
-            <label className="field-label">
-              Due date
-              <Input
-                type="date"
-                value={doc.dueDate}
-                onChange={(e) => setDoc({ ...doc, dueDate: e.target.value })}
-              />
-            </label>
-          </div>
-          <fieldset aria-label="Issuer">
-            <legend>Issuer</legend>
-            <label className="field-label">
-              Entity
-              <Input
-                value={doc.issuer.entity}
-                onChange={(e) =>
-                  setDoc({ ...doc, issuer: { ...doc.issuer, entity: e.target.value } })
-                }
-              />
-            </label>
-            <label className="field-label">
-              GSTIN (enter only an approved registration)
-              <Input
-                value={doc.issuer.gstin}
-                onChange={(e) =>
-                  setDoc({ ...doc, issuer: { ...doc.issuer, gstin: e.target.value } })
-                }
-              />
-            </label>
-            <label className="field-label">
-              Address
-              <textarea
-                value={doc.issuer.address}
-                onChange={(e) =>
-                  setDoc({ ...doc, issuer: { ...doc.issuer, address: e.target.value } })
-                }
-              />
-            </label>
-            <label className="field-label">
-              <input
-                type="checkbox"
-                checked={doc.issuer.verified}
-                onChange={(e) =>
-                  setDoc({ ...doc, issuer: { ...doc.issuer, verified: e.target.checked } })
-                }
-              />{" "}
-              Issuer details verified
-            </label>
-          </fieldset>
-          <div className="hero-actions">
-            <Button disabled={busy} onClick={() => void saveDoc()}>
-              Save draft
-            </Button>
-            <Button variant="outline" onClick={() => setDoc(null)}>
-              Cancel
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {voiding && (
-        <section className="framed-tool profile-form" aria-label="Void document">
-          <h2>Void {text(voiding["number"])}</h2>
-          <p>
-            Collected charges must be refunded or credited and held deposits returned first. The
-            number is preserved.
-          </p>
-          <label className="field-label">
-            Void reason
-            <Input value={voidReason} onChange={(e) => setVoidReason(e.target.value)} required />
-          </label>
-          <div className="hero-actions">
-            <Button
-              disabled={busy || !voidReason.trim()}
-              onClick={() =>
-                void post(
-                  `/invoices/${voiding._id}/void`,
-                  { reason: voidReason.trim() },
-                  "Document voided.",
-                  voiding._id,
-                ).then((ok) => ok && (setVoiding(null), setVoidReason("")))
-              }
-            >
-              Void document
-            </Button>
-            <Button variant="outline" onClick={() => (setVoiding(null), setVoidReason(""))}>
-              Close
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {payment && (
-        <section className="framed-tool profile-form" aria-label="Ledger entry">
-          <h2>Record {payment.kind.toLowerCase()}</h2>
-          <label className="field-label">
-            Issued invoice
-            <select
-              value={payment.invoiceId}
-              onChange={(e) => void selectPaymentInvoice(e.target.value)}
-            >
-              <option value="">Select invoice</option>
-              {payable.map((r) => (
-                <option key={r._id} value={r._id}>
-                  {text(r["number"])} ·{" "}
-                  {inr(((r["snapshot"] ?? {}) as Record<string, unknown>)["totalPaise"])}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field-label">
-            Entry kind
-            <select
-              value={payment.kind}
-              onChange={(e) =>
-                setPayment({
-                  ...payment,
-                  kind: e.target.value as PaymentKind,
-                  originalPaymentId: "",
-                  depositPaise: "0",
-                  // A different operation gets a fresh idempotency key.
-                  referenceKey: newReferenceKey(),
-                })
-              }
-            >
-              <option>Collection</option>
-              <option>Refund</option>
-              <option>Credit</option>
-            </select>
-          </label>
-          {paymentDetail && (
-            <p aria-label="Invoice balances">
-              Charge balance {inr(paymentDetail.balances["chargeBalancePaise"])} · deposit due{" "}
-              {inr(paymentDetail.balances["depositBalancePaise"])} · held deposit{" "}
-              {inr(paymentDetail.balances["heldDepositPaise"])} · refundable charges{" "}
-              {inr(paymentDetail.balances["refundableChargePaise"])} · creditable{" "}
-              {inr(paymentDetail.balances["adjustedChargesPaise"])}
-            </p>
-          )}
-          {payment.kind === "Refund" && (
-            <label className="field-label">
-              Original collection
-              <select
-                value={payment.originalPaymentId}
-                onChange={(e) => setPayment({ ...payment, originalPaymentId: e.target.value })}
-              >
-                <option value="">Select the collection being refunded</option>
-                {sources.map((s) => (
-                  <option key={s.paymentId} value={s.paymentId}>
-                    {text(s["number"])} · {text(s["businessDate"])} · {text(s["reference"])} ·
-                    refundable charge {inr(s["refundableChargePaise"])} · refundable deposit{" "}
-                    {inr(s["refundableDepositPaise"])}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {source && (
-            <p>
-              Source {text(source["number"])}: charge {inr(source["chargePaise"])}, deposit{" "}
-              {inr(source["depositPaise"])}
-            </p>
-          )}
-          <label className="field-label">
-            Business date
-            <Input
-              type="date"
-              max={businessToday()}
-              value={payment.businessDate}
-              onChange={(e) => setPayment({ ...payment, businessDate: e.target.value })}
-            />
-          </label>
-          <label className="field-label">
-            {payment.kind === "Credit" ? "Credit amount (paise)" : "Charge amount (paise)"}
-            <Input
-              inputMode="numeric"
-              value={payment.chargePaise}
-              onChange={(e) => setPayment({ ...payment, chargePaise: e.target.value })}
-            />
-          </label>
-          {payment.kind !== "Credit" && (
-            <label className="field-label">
-              {payment.kind === "Refund" ? "Deposit returned (paise)" : "Deposit collected (paise)"}
-              <Input
-                inputMode="numeric"
-                value={payment.depositPaise}
-                onChange={(e) => setPayment({ ...payment, depositPaise: e.target.value })}
-              />
-            </label>
-          )}
-          {payment.kind !== "Credit" && (
-            <>
-              <label className="field-label">
-                Method
-                <select
-                  value={payment.method}
-                  onChange={(e) => setPayment({ ...payment, method: e.target.value })}
-                >
-                  <option>Bank record</option>
-                  <option>Cash record</option>
-                  <option>Other record</option>
-                </select>
-              </label>
-              <label className="field-label">
-                Payment reference
-                <Input
-                  value={payment.reference}
-                  onChange={(e) => setPayment({ ...payment, reference: e.target.value })}
-                />
-              </label>
-            </>
-          )}
-          <label className="field-label">
-            Reason {payment.kind === "Collection" ? "(optional)" : "(required)"}
-            <Input
-              value={payment.reason}
-              onChange={(e) => setPayment({ ...payment, reason: e.target.value })}
-            />
-          </label>
-          <div className="hero-actions">
-            <Button disabled={busy} onClick={() => void submitPayment()}>
-              {busy ? "Recording…" : `Record ${payment.kind.toLowerCase()}`}
-            </Button>
-            <Button variant="outline" onClick={() => (setPayment(null), setPaymentDetail(null))}>
-              Close
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {detail && (
-        <section className="framed-tool" aria-label="Invoice details">
-          <h2>
-            {text(detail.invoice["number"]) || "Draft"} · {text(detail.invoice["kind"])} ·{" "}
-            {text(detail.invoice["status"])}
-          </h2>
-          <InvoiceDetail detail={detail} quoteLabel={quoteLabel} />
-          <Button variant="outline" onClick={() => setDetail(null)}>
-            Close details
-          </Button>
-        </section>
-      )}
-
+    <LivePage
+      title="Invoices & collections"
+      description="Documents take their amounts from approved quotations. Issued documents are immutable; the ledger is append-only."
+      actions={
+        manage && (
+          <>
+            {collect && (
+              <Button variant="outline" onClick={() => (setError(""), void openPayment())}>
+                Record ledger entry
+              </Button>
+            )}
+            {draft && (
+              <Button onClick={() => (setError(""), void startCreate())}>
+                <Plus /> Create document
+              </Button>
+            )}
+          </>
+        )
+      }
+    >
+      <Feedback
+        error={dialogOpen ? "" : error}
+        notice={notice}
+        onDismiss={() => (setError(""), setNotice(""))}
+      />
       {loading ? (
-        <p role="status">Loading…</p>
+        <Loading label="Loading documents…" />
       ) : !rows.length ? (
-        <p>No invoice documents yet.</p>
+        <EmptyState
+          title="No invoice documents yet"
+          description="Create a pro forma or invoice from an approved quotation."
+        />
       ) : (
-        <div className="framed-tool">
+        <Table headers={["Document", "Quotation", "Dates", "Total", "Status", ""]}>
           {rows.map((row) => {
             const status = text(row["status"]);
-            const total = ((row["snapshot"] ?? {}) as Record<string, unknown>)["totalPaise"];
             return (
-              <article key={row._id} className="ops-row-actions">
-                <div>
-                  <strong>
-                    {text(row["number"]) || "Draft"} · {text(row["kind"])}
-                  </strong>
-                  <small>
-                    {status} · {text(row["documentDate"])} due {text(row["dueDate"])} ·{" "}
-                    {quoteLabel(row["quoteId"])} · {inr(total)}
-                  </small>
-                </div>
-                <Button variant="outline" onClick={() => void openDetail(row._id)}>
-                  Details
-                </Button>
-                {manage && status === "Draft" && (
-                  <>
-                    <Button variant="outline" onClick={() => void startEdit(row._id)}>
-                      Edit draft
-                    </Button>
+              <tr key={row._id}>
+                <td>
+                  <Cell primary={text(row["number"]) || "Draft"} secondary={text(row["kind"])} />
+                </td>
+                <td>{quoteLabel(row["quoteId"])}</td>
+                <td className="ops-nowrap">
+                  <Cell
+                    primary={text(row["documentDate"])}
+                    secondary={`Due ${text(row["dueDate"])}`}
+                  />
+                </td>
+                <td className="ops-num">{total(row)}</td>
+                <td>
+                  <Badge>{status}</Badge>
+                </td>
+                <Actions>
+                  <Button size="sm" variant="outline" onClick={() => void openDetail(row._id)}>
+                    Details
+                  </Button>
+                  {draft && status === "Draft" && (
                     <Button
+                      size="sm"
                       variant="outline"
-                      disabled={busy}
-                      onClick={() =>
-                        void post(`/invoices/${row._id}/issue`, {}, "Document issued.", row._id)
-                      }
+                      onClick={() => (setError(""), void startEdit(row._id))}
                     >
-                      Issue
+                      Edit
                     </Button>
-                  </>
-                )}
-                {manage && status === "Issued" && text(row["kind"]) === "Invoice" && (
-                  <Button variant="outline" onClick={() => void openPayment(row._id)}>
-                    Record entry
-                  </Button>
-                )}
-                {manage && status === "Issued" && (
-                  <Button variant="outline" onClick={() => setVoiding(row)}>
-                    Void
-                  </Button>
-                )}
-              </article>
+                  )}
+                  {issue && status === "Draft" && (
+                    <>
+                      <Button
+                        size="sm"
+                        disabled={busy}
+                        onClick={() =>
+                          void post(`/invoices/${row._id}/issue`, {}, "Document issued.", row._id)
+                        }
+                      >
+                        Issue
+                      </Button>
+                    </>
+                  )}
+                  {collect && status === "Issued" && text(row["kind"]) === "Invoice" && (
+                    <Button size="sm" onClick={() => (setError(""), void openPayment(row._id))}>
+                      Record entry
+                    </Button>
+                  )}
+                  {issue && status === "Issued" && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => (setError(""), setVoiding(row))}
+                    >
+                      Void
+                    </Button>
+                  )}
+                </Actions>
+              </tr>
             );
           })}
-        </div>
+        </Table>
       )}
 
-      <section className="framed-tool" aria-label="Payment history">
-        <h2>Ledger history</h2>
-        {!ledger.length && <p>No ledger entries yet.</p>}
-        {ledger.map((p) => (
-          <article key={p._id} className="ops-row-actions">
-            <span>
-              {text(p["number"])} · {text(p["kind"])} · {text(p["businessDate"])} · charge{" "}
-              {inr(p["chargePaise"])} · deposit {inr(p["depositPaise"])}
-            </span>
-            <small>
-              {text(p["method"])} {text(p["reference"])}{" "}
-              {p["reason"] ? `· ${text(p["reason"])}` : ""}
-            </small>
-          </article>
-        ))}
-      </section>
-    </main>
+      <Section title="Ledger history" description="Collections, refunds and credits, newest first.">
+        {!ledger.length ? (
+          <EmptyState
+            title="No ledger entries yet"
+            description="Entries appear once collections, refunds or credits are recorded against issued invoices."
+          />
+        ) : (
+          <Table headers={["Entry", "Date", "Charge", "Deposit", "Method", "Reference / reason"]}>
+            {ledger.map((p) => (
+              <tr key={p._id}>
+                <td>
+                  <Cell primary={text(p["number"])} secondary={<Badge>{text(p["kind"])}</Badge>} />
+                </td>
+                <td className="ops-nowrap">{text(p["businessDate"])}</td>
+                <td className="ops-num">{inr(p["chargePaise"])}</td>
+                <td className="ops-num">{inr(p["depositPaise"])}</td>
+                <td>{text(p["method"]) || "—"}</td>
+                <td>
+                  <Cell primary={text(p["reference"]) || "—"} secondary={text(p["reason"])} />
+                </td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Section>
+
+      <FormDialog
+        open={doc !== null}
+        wide
+        title={doc?.mode === "create" ? "New document" : "Edit draft document"}
+        description="Amounts are fixed by the quotation. Only enter an approved GSTIN."
+        error={error}
+        busy={busy}
+        submitLabel="Save draft"
+        onClose={closeAll}
+        onSubmit={() => void saveDoc()}
+      >
+        {doc && (
+          <>
+            <h3>Document</h3>
+            {doc.mode === "create" ? (
+              <FormGrid columns={3}>
+                <Field label="Document kind">
+                  <Choice
+                    value={doc.kind}
+                    onChange={(e) =>
+                      setDoc({
+                        ...doc,
+                        kind: e.target.value as DocumentForm["kind"],
+                        bookingId: "",
+                      })
+                    }
+                  >
+                    <option>Invoice</option>
+                    <option>Pro forma</option>
+                  </Choice>
+                </Field>
+                <Field label="Approved quotation">
+                  <Choice
+                    value={doc.quoteId}
+                    onChange={(e) => setDoc({ ...doc, quoteId: e.target.value, bookingId: "" })}
+                  >
+                    <option value="">Select quotation</option>
+                    {eligibleQuotes.map((q) => (
+                      <option key={q._id} value={q._id}>
+                        {text(q["seriesNumber"])} v{text(q["version"])} · {text(q["checkIn"])} →{" "}
+                        {text(q["checkOut"])} · {total(q)}
+                      </option>
+                    ))}
+                  </Choice>
+                </Field>
+                <Field
+                  label={`Reservation ${doc.kind === "Invoice" ? "(required)" : "(optional)"}`}
+                  hint={
+                    doc.quoteId && doc.kind === "Invoice" && !bookingOptions.length
+                      ? "No confirmed reservation matches this quotation yet."
+                      : undefined
+                  }
+                >
+                  <Choice
+                    value={doc.bookingId}
+                    onChange={(e) => setDoc({ ...doc, bookingId: e.target.value })}
+                  >
+                    <option value="">
+                      {doc.kind === "Invoice" ? "Select reservation" : "No reservation"}
+                    </option>
+                    {bookingOptions.map((b) => (
+                      <option key={b._id} value={b._id}>
+                        {text(b["status"])} · {text(b["checkIn"])} → {text(b["checkOut"])}
+                      </option>
+                    ))}
+                  </Choice>
+                </Field>
+              </FormGrid>
+            ) : (
+              <p className="ops-note">
+                {doc.kind} for {quoteLabel(doc.quoteId)}. Amounts are fixed by the quotation.
+              </p>
+            )}
+            <FormGrid>
+              <Field label="Document date">
+                <Input
+                  type="date"
+                  value={doc.documentDate}
+                  onChange={(e) => setDoc({ ...doc, documentDate: e.target.value })}
+                />
+              </Field>
+              <Field label="Due date">
+                <Input
+                  type="date"
+                  value={doc.dueDate}
+                  onChange={(e) => setDoc({ ...doc, dueDate: e.target.value })}
+                />
+              </Field>
+            </FormGrid>
+            <h3>Issuer</h3>
+            <FormGrid>
+              <Field label="Entity">
+                <Input
+                  value={doc.issuer.entity}
+                  onChange={(e) =>
+                    setDoc({ ...doc, issuer: { ...doc.issuer, entity: e.target.value } })
+                  }
+                />
+              </Field>
+              <Field label="GSTIN" hint="Enter only an approved registration.">
+                <Input
+                  value={doc.issuer.gstin}
+                  onChange={(e) =>
+                    setDoc({ ...doc, issuer: { ...doc.issuer, gstin: e.target.value } })
+                  }
+                />
+              </Field>
+              <Field label="Address" wide>
+                <textarea
+                  value={doc.issuer.address}
+                  onChange={(e) =>
+                    setDoc({ ...doc, issuer: { ...doc.issuer, address: e.target.value } })
+                  }
+                />
+              </Field>
+              <Check
+                label="Issuer details verified"
+                checked={doc.issuer.verified}
+                onChange={(verified) => setDoc({ ...doc, issuer: { ...doc.issuer, verified } })}
+              />
+            </FormGrid>
+          </>
+        )}
+      </FormDialog>
+
+      <FormDialog
+        open={voiding !== null}
+        title={`Void ${text(voiding?.["number"])}`}
+        description="Collected charges must be refunded or credited and held deposits returned first. The number is preserved."
+        error={error}
+        busy={busy}
+        disabled={!voidReason.trim()}
+        submitLabel="Void document"
+        onClose={closeAll}
+        onSubmit={() => {
+          if (!voiding) return;
+          void post(
+            `/invoices/${voiding._id}/void`,
+            { reason: voidReason.trim() },
+            "Document voided.",
+            voiding._id,
+          ).then((ok) => ok && (setVoiding(null), setVoidReason("")));
+        }}
+      >
+        <Field label="Void reason">
+          <Input value={voidReason} onChange={(e) => setVoidReason(e.target.value)} required />
+        </Field>
+      </FormDialog>
+
+      <FormDialog
+        open={payment !== null}
+        wide
+        title={`Record ${payment?.kind.toLowerCase() ?? "entry"}`}
+        description="Ledger entries are append-only. A retried submission returns the original entry."
+        error={error}
+        busy={busy}
+        submitLabel={`Record ${payment?.kind.toLowerCase() ?? "entry"}`}
+        onClose={() => (setPayment(null), setPaymentDetail(null), setError(""))}
+        onSubmit={() => void submitPayment()}
+      >
+        {payment && (
+          <>
+            <FormGrid>
+              <Field label="Issued invoice">
+                <Choice
+                  value={payment.invoiceId}
+                  onChange={(e) => void selectPaymentInvoice(e.target.value)}
+                >
+                  <option value="">Select invoice</option>
+                  {payable.map((r) => (
+                    <option key={r._id} value={r._id}>
+                      {text(r["number"])} · {total(r)}
+                    </option>
+                  ))}
+                </Choice>
+              </Field>
+              <Field label="Entry kind">
+                <Choice
+                  value={payment.kind}
+                  onChange={(e) =>
+                    setPayment({
+                      ...payment,
+                      kind: e.target.value as PaymentKind,
+                      originalPaymentId: "",
+                      depositPaise: "0",
+                      // A different operation gets a fresh idempotency key.
+                      referenceKey: newReferenceKey(),
+                    })
+                  }
+                >
+                  <option>Collection</option>
+                  {adjust && <option>Refund</option>}
+                  {adjust && <option>Credit</option>}
+                </Choice>
+              </Field>
+            </FormGrid>
+            {paymentDetail && (
+              <div className="mt-4" aria-label="Invoice balances">
+                <Details
+                  items={[
+                    ["Charge balance", inr(paymentDetail.balances["chargeBalancePaise"])],
+                    ["Deposit due", inr(paymentDetail.balances["depositBalancePaise"])],
+                    ["Held deposit", inr(paymentDetail.balances["heldDepositPaise"])],
+                    ["Refundable charges", inr(paymentDetail.balances["refundableChargePaise"])],
+                    ["Creditable", inr(paymentDetail.balances["adjustedChargesPaise"])],
+                  ]}
+                />
+              </div>
+            )}
+            {payment.kind === "Refund" && (
+              <Field
+                label="Original collection"
+                hint={
+                  source
+                    ? `Source ${text(source["number"])}: charge ${inr(source["chargePaise"])}, deposit ${inr(source["depositPaise"])}`
+                    : undefined
+                }
+              >
+                <Choice
+                  value={payment.originalPaymentId}
+                  onChange={(e) => setPayment({ ...payment, originalPaymentId: e.target.value })}
+                >
+                  <option value="">Select the collection being refunded</option>
+                  {sources.map((s) => (
+                    <option key={s.paymentId} value={s.paymentId}>
+                      {text(s["number"])} · {text(s["businessDate"])} · {text(s["reference"])} ·
+                      refundable charge {inr(s["refundableChargePaise"])} · refundable deposit{" "}
+                      {inr(s["refundableDepositPaise"])}
+                    </option>
+                  ))}
+                </Choice>
+              </Field>
+            )}
+            <h3>Amounts (paise)</h3>
+            <FormGrid columns={3}>
+              <Field label="Business date">
+                <Input
+                  type="date"
+                  max={businessToday()}
+                  value={payment.businessDate}
+                  onChange={(e) => setPayment({ ...payment, businessDate: e.target.value })}
+                />
+              </Field>
+              <Field label={payment.kind === "Credit" ? "Credit amount" : "Charge amount"}>
+                <Input
+                  inputMode="numeric"
+                  value={payment.chargePaise}
+                  onChange={(e) => setPayment({ ...payment, chargePaise: e.target.value })}
+                />
+              </Field>
+              {payment.kind !== "Credit" && (
+                <Field label={payment.kind === "Refund" ? "Deposit returned" : "Deposit collected"}>
+                  <Input
+                    inputMode="numeric"
+                    value={payment.depositPaise}
+                    onChange={(e) => setPayment({ ...payment, depositPaise: e.target.value })}
+                  />
+                </Field>
+              )}
+              {payment.kind !== "Credit" && (
+                <>
+                  <Field label="Method">
+                    <Choice
+                      value={payment.method}
+                      onChange={(e) => setPayment({ ...payment, method: e.target.value })}
+                    >
+                      <option>Bank record</option>
+                      <option>Cash record</option>
+                      <option>Other record</option>
+                    </Choice>
+                  </Field>
+                  <Field label="Payment reference">
+                    <Input
+                      value={payment.reference}
+                      onChange={(e) => setPayment({ ...payment, reference: e.target.value })}
+                    />
+                  </Field>
+                </>
+              )}
+              <Field
+                label={`Reason ${payment.kind === "Collection" ? "(optional)" : "(required)"}`}
+              >
+                <Input
+                  value={payment.reason}
+                  onChange={(e) => setPayment({ ...payment, reason: e.target.value })}
+                />
+              </Field>
+            </FormGrid>
+          </>
+        )}
+      </FormDialog>
+
+      <FormDialog
+        open={detail !== null}
+        wide
+        title={
+          detail
+            ? `${text(detail.invoice["number"]) || "Draft"} · ${text(detail.invoice["kind"])}`
+            : "Document"
+        }
+        description={detail ? `Status: ${text(detail.invoice["status"])}` : undefined}
+        onClose={() => setDetail(null)}
+      >
+        {detail && <InvoiceDetail detail={detail} quoteLabel={quoteLabel} />}
+      </FormDialog>
+    </LivePage>
   );
 }
 
@@ -689,64 +744,85 @@ function InvoiceDetail({
   const lines = (s["lines"] as Record<string, unknown>[] | undefined) ?? [];
   return (
     <>
-      <dl>
-        <dt>Quotation</dt>
-        <dd>{quoteLabel(i["quoteId"])}</dd>
-        <dt>Reservation</dt>
-        <dd>{text(i["bookingId"]) || "—"}</dd>
-        <dt>Document / due date</dt>
-        <dd>
-          {text(i["documentDate"])} / {text(i["dueDate"])}
-        </dd>
-        <dt>Issuer</dt>
-        <dd>
-          {text(issuer["entity"])} {issuer["gstin"] ? `· GSTIN ${text(issuer["gstin"])}` : ""}{" "}
-          {issuer["address"] ? `· ${text(issuer["address"])}` : ""} ·{" "}
-          {issuer["verified"] ? "verified" : "unverified"}
-        </dd>
-        {i["voidReason"] ? (
-          <>
-            <dt>Void reason</dt>
-            <dd>{text(i["voidReason"])}</dd>
-          </>
-        ) : null}
-        <dt>Guest / property</dt>
-        <dd>
-          {text(s["alias"])} · {text(s["propertyName"])} · {text(s["roomLabel"])}
-        </dd>
-      </dl>
+      <Details
+        items={[
+          ["Quotation", quoteLabel(i["quoteId"])],
+          ["Reservation", i["bookingId"] ? "Linked" : "—"],
+          ["Document / due date", `${text(i["documentDate"])} / ${text(i["dueDate"])}`],
+          ["Guest", text(s["alias"]) || "—"],
+          ["Property", `${text(s["propertyName"])} ${text(s["roomLabel"])}`.trim() || "—"],
+          [
+            "Issuer",
+            `${text(issuer["entity"])}${issuer["gstin"] ? ` · GSTIN ${text(issuer["gstin"])}` : ""} · ${issuer["verified"] ? "verified" : "unverified"}`,
+          ],
+          ...(i["voidReason"]
+            ? ([["Void reason", text(i["voidReason"])]] as Array<[string, string]>)
+            : []),
+        ]}
+      />
       <h3>Charges</h3>
-      {lines.map((l, index) => (
-        <p key={`${text(l["lineId"])}-${index}`}>
-          {text(l["label"])} · {text(l["quantity"])} × {inr(l["unitPaise"])} · tax{" "}
-          {text(l["taxBps"])} bps
-          {l["taxInclusive"] ? " inclusive" : ""}
-        </p>
-      ))}
-      <p>
-        Discount {inr(b["discountPaise"])} · Tax {inr(b["taxPaise"])} · Charges{" "}
-        {inr(b["chargesPaise"])} · Deposit {inr(b["depositPaise"])} · Total {inr(b["totalPaise"])}
-      </p>
+      <Table headers={["Line", "Quantity", "Unit amount", "Tax"]}>
+        {lines.map((l, index) => (
+          <tr key={`${text(l["lineId"])}-${index}`}>
+            <td>{text(l["label"])}</td>
+            <td className="ops-num">{text(l["quantity"])}</td>
+            <td className="ops-num">{inr(l["unitPaise"])}</td>
+            <td>
+              {text(l["taxBps"])} bps{l["taxInclusive"] ? " inclusive" : ""}
+            </td>
+          </tr>
+        ))}
+      </Table>
+      <div className="ops-totals">
+        <span>
+          Discount <strong>{inr(b["discountPaise"])}</strong>
+        </span>
+        <span>
+          Tax <strong>{inr(b["taxPaise"])}</strong>
+        </span>
+        <span>
+          Charges <strong>{inr(b["chargesPaise"])}</strong>
+        </span>
+        <span>
+          Deposit <strong>{inr(b["depositPaise"])}</strong>
+        </span>
+        <span className="grand">
+          Total <strong>{inr(b["totalPaise"])}</strong>
+        </span>
+      </div>
       <h3>Balances</h3>
-      <p>
-        Collected charges {inr(b["collectedChargePaise"])} · Refunded charges{" "}
-        {inr(b["refundedChargePaise"])} · Credits {inr(b["creditedPaise"])} · Charge balance{" "}
-        {inr(b["chargeBalancePaise"])}
-      </p>
-      <p>
-        Deposit collected {inr(b["collectedDepositPaise"])} · returned{" "}
-        {inr(b["returnedDepositPaise"])} · held {inr(b["heldDepositPaise"])} · deposit due{" "}
-        {inr(b["depositBalancePaise"])} · Outstanding {inr(b["outstandingPaise"])}
-      </p>
+      <Details
+        items={[
+          ["Collected charges", inr(b["collectedChargePaise"])],
+          ["Refunded charges", inr(b["refundedChargePaise"])],
+          ["Credits", inr(b["creditedPaise"])],
+          ["Charge balance", inr(b["chargeBalancePaise"])],
+          ["Deposit collected", inr(b["collectedDepositPaise"])],
+          ["Deposit returned", inr(b["returnedDepositPaise"])],
+          ["Deposit held", inr(b["heldDepositPaise"])],
+          ["Deposit due", inr(b["depositBalancePaise"])],
+          ["Outstanding", inr(b["outstandingPaise"])],
+        ]}
+      />
       <h3>Payment history</h3>
-      {!detail.payments.length && <p>No ledger entries.</p>}
-      {detail.payments.map((p) => (
-        <p key={p._id}>
-          {text(p["number"])} · {text(p["kind"])} · {text(p["businessDate"])} · charge{" "}
-          {inr(p["chargePaise"])} · deposit {inr(p["depositPaise"])}{" "}
-          {p["reason"] ? `· ${text(p["reason"])}` : ""}
-        </p>
-      ))}
+      {!detail.payments.length ? (
+        <p className="ops-note">No ledger entries.</p>
+      ) : (
+        <Table headers={["Entry", "Kind", "Date", "Charge", "Deposit", "Reason"]}>
+          {detail.payments.map((p) => (
+            <tr key={p._id}>
+              <td>{text(p["number"])}</td>
+              <td>
+                <Badge>{text(p["kind"])}</Badge>
+              </td>
+              <td>{text(p["businessDate"])}</td>
+              <td className="ops-num">{inr(p["chargePaise"])}</td>
+              <td className="ops-num">{inr(p["depositPaise"])}</td>
+              <td>{text(p["reason"]) || "—"}</td>
+            </tr>
+          ))}
+        </Table>
+      )}
     </>
   );
 }

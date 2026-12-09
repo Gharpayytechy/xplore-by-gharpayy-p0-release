@@ -30,18 +30,24 @@ export type Permission =
   | "availability.manage"
   | "availability.view"
   | "rate_rules.manage"
+  | "rate_rules.approve"
   | "rate_rules.view"
   | "quotes.create"
   | "quotes.view"
-  | "quotes.manage"
+  | "quotes.approve"
+  | "quotes.share"
   | "bookings.view"
   | "bookings.manage"
   | "finance.view"
-  | "finance.manage"
+  | "finance.draft"
+  | "finance.collect"
+  | "finance.issue"
+  | "finance.adjust"
   | "tasks.view"
   | "tasks.manage"
   | "cohorts.view"
   | "cohorts.manage"
+  | "cohorts.approve"
   | "settings.view"
   | "settings.manage"
   | "reports.view";
@@ -51,124 +57,76 @@ interface RolePolicy {
   permissions: readonly Permission[];
 }
 
+/**
+ * Four-role matrix. Staff run daily operations; approvals, publishing, archiving, access grants,
+ * issuing documents, money adjustments, accounts and system settings stay with the Super Admin.
+ * Permissions come only from the stored role; a "Sign in as" claim never grants anything.
+ */
+const staffPermissions = [
+  "properties.view",
+  "properties.create",
+  "properties.edit",
+  "properties.review",
+  "ownership.view",
+  "ownership.manage",
+  "ownership.review",
+  "units.view",
+  "units.create",
+  "units.edit",
+  "enquiries.view",
+  "enquiries.manage",
+  "availability.view",
+  "availability.manage",
+  "rate_rules.view",
+  "rate_rules.manage",
+  "quotes.create",
+  "quotes.view",
+  "quotes.share",
+  "bookings.view",
+  "bookings.manage",
+  "finance.view",
+  "finance.draft",
+  "finance.collect",
+  "tasks.view",
+  "tasks.manage",
+  "cohorts.view",
+  "cohorts.manage",
+  "settings.view",
+  "reports.view",
+] as const satisfies readonly Permission[];
+
+const superAdminOnly = [
+  "accounts.list",
+  "accounts.create",
+  "accounts.edit",
+  "accounts.reset",
+  "accounts.activate",
+  "accounts.deactivate",
+  "accounts.revoke",
+  "credentials.change",
+  "properties.publish",
+  "properties.archive",
+  "ownership.grant",
+  "ownership.revoke",
+  "units.archive",
+  "rate_rules.approve",
+  "quotes.approve",
+  "finance.issue",
+  "finance.adjust",
+  "cohorts.approve",
+  "settings.manage",
+] as const satisfies readonly Permission[];
+
 const roles = {
   Customer: { portal: "External", permissions: ["enquiries.create", "enquiries.view"] },
   "Property Owner": { portal: "External", permissions: [] },
-  "Super Admin": {
-    portal: "Company",
-    permissions: [
-      "accounts.list",
-      "accounts.create",
-      "accounts.edit",
-      "accounts.reset",
-      "accounts.activate",
-      "accounts.deactivate",
-      "accounts.revoke",
-      "credentials.change",
-      "properties.view",
-      "properties.create",
-      "properties.edit",
-      "properties.review",
-      "properties.publish",
-      "properties.archive",
-      "ownership.view",
-      "ownership.manage",
-      "ownership.review",
-      "ownership.grant",
-      "ownership.revoke",
-      "units.view",
-      "units.create",
-      "units.edit",
-      "units.archive",
-      "enquiries.view",
-      "enquiries.manage",
-      "availability.view",
-      "availability.manage",
-      "rate_rules.view",
-      "rate_rules.manage",
-      "quotes.create",
-      "quotes.view",
-      "quotes.manage",
-      "bookings.view",
-      "bookings.manage",
-      "finance.view",
-      "finance.manage",
-      "tasks.view",
-      "tasks.manage",
-      "cohorts.view",
-      "cohorts.manage",
-      "settings.view",
-      "settings.manage",
-      "reports.view",
-    ],
-  },
-  Operator: {
-    portal: "Company",
-    permissions: [
-      "properties.view",
-      "ownership.view",
-      "units.view",
-      "enquiries.view",
-      "availability.view",
-      "rate_rules.view",
-    ],
-  },
-  Manager: {
-    portal: "Company",
-    permissions: [
-      "properties.view",
-      "properties.create",
-      "properties.edit",
-      "properties.review",
-      "properties.publish",
-      "properties.archive",
-      "ownership.view",
-      "ownership.manage",
-      "ownership.review",
-      "units.view",
-      "units.create",
-      "units.edit",
-      "units.archive",
-      "enquiries.view",
-      "enquiries.manage",
-      "availability.view",
-      "availability.manage",
-      "rate_rules.view",
-      "rate_rules.manage",
-      "quotes.create",
-      "quotes.view",
-      "quotes.manage",
-      "bookings.view",
-      "bookings.manage",
-      "finance.view",
-      "finance.manage",
-      "tasks.view",
-      "tasks.manage",
-      "cohorts.view",
-      "cohorts.manage",
-      "settings.view",
-      "settings.manage",
-      "reports.view",
-    ],
-  },
-  Reviewer: {
-    portal: "Company",
-    permissions: [
-      "properties.view",
-      "properties.review",
-      "ownership.view",
-      "ownership.review",
-      "units.view",
-      "enquiries.view",
-      "availability.view",
-      "rate_rules.view",
-      "quotes.view",
-      "bookings.view",
-    ],
-  },
+  "Super Admin": { portal: "Company", permissions: [...superAdminOnly, ...staffPermissions] },
+  Staff: { portal: "Company", permissions: staffPermissions },
 } satisfies Record<Role, RolePolicy>;
 
-export const managedRoles = ["Property Owner", "Operator", "Manager", "Reviewer"] as const;
+export const managedRoles = ["Property Owner", "Staff"] as const;
+/** Company roles that can hold work (enquiry and task assignees). */
+export const companyRoles = ["Super Admin", "Staff"] as const;
 
 function rolePolicy(role: unknown): RolePolicy | undefined {
   return typeof role === "string" && Object.hasOwn(roles, role) ? roles[role as Role] : undefined;

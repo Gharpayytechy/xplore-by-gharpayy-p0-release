@@ -1,4 +1,5 @@
-import { Router, type Request, type Response } from "express";
+import { randomUUID } from "node:crypto";
+import { Router, raw, type Request, type Response } from "express";
 import type { ClientSession, Connection } from "mongoose";
 import { z } from "zod";
 import { HttpError, sendData } from "../http/responses.ts";
@@ -12,6 +13,7 @@ import {
 } from "./middleware.ts";
 import {
   canUsePortal,
+  companyRoles,
   hasPermission,
   managedRoles,
   permissionsFor,
@@ -19,7 +21,25 @@ import {
 } from "./policy.ts";
 import { assertAuthStorage } from "./storage.ts";
 import { type Portal, type Purpose, type Session, type User } from "./models.ts";
-import { allModels } from "../database/all-models.ts";
+import { allModels, type AllModels } from "../database/all-models.ts";
+import {
+  httpsSource,
+  propertyInput,
+  propertyRevision,
+  propertySlug,
+  sourcedPhoto,
+} from "../property/contracts.ts";
+import {
+  cleanPropertyMedia,
+  encodePropertyImage,
+  filePropertyMediaStorage,
+  isStagedFor,
+  maxPhotoBytes,
+  propertyMediaDirectory,
+  readPropertyImage,
+  uploadAssetKey,
+  type PropertyMediaStorage,
+} from "../property/media.ts";
 import { offerSnapshotSchema, invoiceIssuerSchema } from "../finance/schemas.ts";
 import {
   day,
@@ -37,10 +57,17 @@ const managedRole = z.enum(managedRoles);
 const accountActions = ["reset", "activate", "deactivate", "revoke"] as const;
 const statusInput = z.enum(["Active", "Inactive", "Pending"]);
 const idInput = z.string().regex(/^[a-f0-9]{24}$/i);
+// Guest name and contact number for company roles (D3). Dedupe key and digests stay hidden.
+const guestContact = "+alias +contact.name +contact.phoneE164";
 const confirmed = z
   .strictObject({ ...details, password, confirmPassword: password })
   .refine((value) => value.password === value.confirmPassword);
-const loginInput = z.strictObject({ email, password: z.string().min(1).max(128) });
+// "Sign in as" is a claim checked against the stored role; it never grants permissions.
+const loginInput = z.strictObject({
+  email,
+  password: z.string().min(1).max(128),
+  role: z.enum(["Customer", "Property Owner", "Super Admin", "Staff"]),
+});
 const changeInput = z
   .strictObject({
     currentPassword: z.string().min(1).max(128).optional(),
@@ -50,7 +77,13 @@ const changeInput = z
   .refine(
     (value) => value.password === value.confirmPassword && value.password !== value.currentPassword,
   );
-const createInput = z.strictObject({ ...details, role: managedRole });
+// Super Admin chooses the initial password; no temporary credential is generated.
+const setPasswordInput = z
+  .strictObject({ password, confirmPassword: password })
+  .refine((value) => value.password === value.confirmPassword);
+const createInput = z
+  .strictObject({ ...details, role: managedRole, password, confirmPassword: password })
+  .refine((value) => value.password === value.confirmPassword);
 const editInput = z.strictObject({ ...details, role: managedRole }).partial();
 const routePaths = [
   "/auth/register",
@@ -59,6 +92,9 @@ const routePaths = [
   "/auth/:portal/logout",
   "/auth/:portal/password",
   "/staff/users",
+  "/staff/directory",
+  "/staff/properties/options",
+  "/staff/properties/:id/photos",
   "/staff/users/:id",
   "/staff/users/:id/:action",
   "/properties",
@@ -134,6 +170,7 @@ export function createAuthRouter(
   getConnection: () => Connection | undefined,
   manifest: SchemaManifest,
   origins: ReadonlySet<string>,
+  media: PropertyMediaStorage = filePropertyMediaStorage(propertyMediaDirectory()),
 ) {
   const router = Router();
   const loopbackOrigins = new Set(
@@ -147,30 +184,120 @@ export function createAuthRouter(
   const attempts = new Map<string, { until: number; count: number }>();
   let dummyHash: Promise<string> | undefined;
   const registries = new WeakMap<Connection, ReturnType<typeof allModels>>();
+  const publishedProperties = { state: "Published", archived: false };
+  const publicFields = [
+    "publicId",
+    "name",
+    "locality",
+    "zone",
+    "landmark",
+    "roomOptions",
+    "publishedFacts",
+    "monthlyTier",
+    "publishedStayMonths",
+    "monthlyBand",
+    "amenityNotes",
+    "houseRules",
+    "policy",
+    "depositTerms",
+    "cancellationTerms",
+    "photos",
+    "sourceUrl",
+    "retrievedOn",
+  ] as const;
+  type PhotoRow = {
+    origin?: "sourced" | "uploaded";
+    assetKey: string;
+    alt: string;
+    sourceUrl?: string;
+    matchedHeading?: string;
+    verifiedOn?: string;
+    rightsConfirmedAt?: Date;
+    rightsConfirmedByUserId?: unknown;
+    approvedAt?: Date;
+    approvedByUserId?: unknown;
+  };
+  type PropertyRow = Partial<Record<(typeof publicFields)[number], unknown>> & {
+    _id: unknown;
+    publicId: string;
+    photos: PhotoRow[];
+    sourceUrl?: string;
+    zone?: string;
+    retrievedOn?: string;
+    verification?: {
+      origin?: "imported" | "manual";
+      verifiedByUserId?: unknown;
+      verifiedAt?: Date;
+    };
+    state: string;
+    provenance: { sourceUrl: string; checkedOn: string }[];
+  };
+  function publicProperty(property: PropertyRow) {
+    const { photos, ...fields } = property;
+    return {
+      ...Object.fromEntries(
+        publicFields.filter((key) => key !== "photos").map((key) => [key, fields[key]]),
+      ),
+      photos: (photos ?? []).flatMap<Record<string, unknown>>((photo) =>
+        photo.origin === "uploaded"
+          ? photo.approvedAt && photo.approvedByUserId
+            ? [{ origin: "uploaded", assetKey: photo.assetKey, alt: photo.alt }]
+            : []
+          : [
+              {
+                origin: "sourced",
+                assetKey: photo.assetKey,
+                alt: photo.alt,
+                sourceUrl: photo.sourceUrl,
+                matchedHeading: photo.matchedHeading,
+                verifiedOn: photo.verifiedOn,
+              },
+            ],
+      ),
+    };
+  }
+  async function findPublished(db: Database, publicId: string) {
+    return db.properties
+      .findOne({ publicId, ...publishedProperties })
+      .select(publicFields.join(" "))
+      .setOptions({ useBigInt64: true })
+      .lean<PropertyRow | null>();
+  }
   router.get("/catalogue", async (_req, res) => {
     const db = await database();
     const properties = await db.properties
-      .find({ state: "Published", archived: false })
-      .select(
-        "publicId name locality zone landmark roomOptions publishedFacts photos sourceUrl retrievedOn",
-      )
-      .sort({ name: 1 })
-      .lean();
-    sendData(res, { properties });
+      .find(publishedProperties)
+      .select(publicFields.join(" "))
+      .setOptions({ useBigInt64: true })
+      .sort({ name: 1, _id: 1 })
+      .lean<PropertyRow[]>();
+    sendData(res, { properties: properties.map(publicProperty) });
   });
   router.get("/catalogue/:publicId", async (req, res) => {
-    const db = await database();
-    const property = await db.properties
-      .findOne({ publicId: req.params.publicId, state: "Published", archived: false })
-      .select(
-        "publicId name locality zone landmark roomOptions publishedFacts photos sourceUrl retrievedOn",
-      )
-      .lean();
+    const property = await findPublished(await database(), req.params.publicId);
     if (!property) throw new HttpError("NOT_FOUND");
-    sendData(res, property);
+    sendData(res, publicProperty(property));
+  });
+  router.get("/catalogue/:publicId/media/:key", async (req, res) => {
+    const property = await findPublished(await database(), req.params.publicId);
+    if (
+      !property?.photos.some(
+        (photo) =>
+          photo.origin === "uploaded" &&
+          photo.assetKey === req.params.key &&
+          photo.approvedAt &&
+          photo.approvedByUserId,
+      )
+    ) {
+      throw new HttpError("NOT_FOUND");
+    }
+    res
+      .set("Cross-Origin-Resource-Policy", "cross-origin")
+      .type("webp")
+      .send(await readPropertyImage(media, req.params.key));
   });
 
-  async function database() {
+  async function database(): Promise<{ connection: Connection } & AllModels> {
     const connection = getConnection();
     if (!connection || connection.readyState !== 1 || !connection.db)
       throw new HttpError("SERVICE_UNAVAILABLE");
@@ -471,7 +598,7 @@ export function createAuthRouter(
   router.post("/auth/:portal/login", async (req, res) => {
     limit(req, res);
     const portal = routePortal(req);
-    const { email, password } = input(loginInput, req.body);
+    const { email, password, role } = input(loginInput, req.body);
     const db = await database();
     const user = await db.users
       .findOne({ email })
@@ -484,6 +611,9 @@ export function createAuthRouter(
       !valid ||
       !user?.passwordHash ||
       user.status !== "Active" ||
+      // Selected role must equal the stored role and belong to this portal. Every failure shares
+      // one generic response, so a mismatch reveals neither the account nor its real role.
+      user.role !== role ||
       !canUsePortal(user.role, portal) ||
       (temporary
         ? !(user.temporaryPasswordExpiresAt && user.temporaryPasswordExpiresAt > new Date())
@@ -620,11 +750,59 @@ export function createAuthRouter(
     sendData(res, { users: users.slice(0, 25).map(publicUser), hasMore: users.length > 25 });
   });
 
+  // Assignee directory: active Super Admin and Staff, names only, searched and paged on the
+  // server (or fetched by id) so selectors and labels never depend on a capped full list.
+  router.get("/staff/directory", authenticateCompany, async (req, res) => {
+    const actor = principal(authenticated(res));
+    if (!hasPermission(actor, "tasks.view") && !hasPermission(actor, "enquiries.view"))
+      throw new HttpError("FORBIDDEN");
+    const query = input(
+      z.strictObject({
+        search: z.string().trim().max(100).optional(),
+        page: z.coerce.number().int().min(1).max(1000).default(1),
+        ids: z
+          .string()
+          .max(25 * 25)
+          .optional(),
+      }),
+      req.query,
+    );
+    const ids = query.ids ? query.ids.split(",").filter(Boolean) : undefined;
+    if (ids && (ids.length > 25 || ids.some((id) => !idInput.safeParse(id).success)))
+      throw new HttpError("INVALID_BODY");
+    const db = await database();
+    const filter: Record<string, unknown> = { role: { $in: [...companyRoles] } };
+    if (ids) filter._id = { $in: ids };
+    else {
+      filter.status = "Active";
+      if (query.search)
+        filter.displayName = new RegExp(query.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    }
+    const rows = await db.users
+      .find(filter)
+      .select("_id displayName role status")
+      .sort({ displayName: 1, _id: 1 })
+      .skip(ids ? 0 : (query.page - 1) * 25)
+      .limit(26)
+      .lean<Array<{ _id: unknown; displayName: string; status: string }>>();
+    sendData(res, {
+      people: rows.slice(0, 25).map((row) => ({
+        id: String(row._id),
+        displayName: row.displayName,
+        active: row.status === "Active",
+      })),
+      hasMore: rows.length > 25,
+    });
+  });
+
   router.post("/staff/users", authenticateCompany, permit("accounts.create"), async (req, res) => {
     const db = await database();
-    const payload = input(createInput, req.body);
-    const temporaryPassword = secret();
-    const passwordHash = await hashPassword(temporaryPassword);
+    const {
+      password: initial,
+      confirmPassword: _confirm,
+      ...payload
+    } = input(createInput, req.body);
+    const passwordHash = await hashPassword(initial);
     try {
       const user = await db.connection.transaction(async (tx) => {
         const actor = await authorizeWrite(db, req, tx, "accounts.create");
@@ -636,8 +814,8 @@ export function createAuthRouter(
               emailVerified: false,
               createdByUserId: actor._id,
               status: "Active",
-              credentialState: "Temporary",
-              temporaryPasswordExpiresAt: new Date(Date.now() + day),
+              credentialState: "Permanent",
+              passwordChangedAt: new Date(),
             },
           ],
           { session: tx },
@@ -646,7 +824,7 @@ export function createAuthRouter(
         await audit(db, tx, res, "account.create", actor, target);
         return publicUser(target);
       });
-      sendData(res, { user, temporaryPassword });
+      sendData(res, { user });
     } catch (error) {
       rethrowDuplicate(error);
     }
@@ -704,17 +882,15 @@ export function createAuthRouter(
       async (req, res) => {
         const db = await database();
         const id = input(idInput, req.params["id"]);
-        const temporaryPassword = action === "reset" ? secret() : undefined;
-        const passwordHash = temporaryPassword ? await hashPassword(temporaryPassword) : undefined;
+        // "reset" is the Super Admin's Set New Password: the chosen password replaces any
+        // permanent or previously issued temporary credential, and every session is revoked.
+        const chosen = action === "reset" ? input(setPasswordInput, req.body).password : undefined;
+        const passwordHash = chosen ? await hashPassword(chosen) : undefined;
         const user = await db.connection.transaction(async (tx) => {
           const actor = await authorizeWrite(db, req, tx, permission);
           const target = await managedTarget(db, tx, res, actor, id, permission);
           const set = passwordHash
-            ? {
-                passwordHash,
-                credentialState: "Temporary",
-                temporaryPasswordExpiresAt: new Date(Date.now() + day),
-              }
+            ? { passwordHash, credentialState: "Permanent", passwordChangedAt: new Date() }
             : action === "activate"
               ? { status: "Active" }
               : action === "deactivate"
@@ -723,7 +899,11 @@ export function createAuthRouter(
           const user = await db.users
             .findOneAndUpdate(
               { _id: id, revision: target.revision },
-              { $set: set, $inc: { revision: 1 } },
+              {
+                $set: set,
+                ...(passwordHash && { $unset: { temporaryPasswordExpiresAt: "" } }),
+                $inc: { revision: 1 },
+              },
               { returnDocument: "after", session: tx },
             )
             .select("+email +mobile")
@@ -733,26 +913,11 @@ export function createAuthRouter(
           await audit(db, tx, res, `account.${action}`, actor, user);
           return publicUser(user);
         });
-        sendData(res, { user, ...(temporaryPassword && { temporaryPassword }) });
+        sendData(res, { user });
       },
     );
   }
 
-  const propertyInput = z.strictObject({
-    publicId: z.string().min(1).max(120),
-    name: z.string().min(1).max(200),
-    locality: z.string().min(1).max(120),
-    zone: z.string().max(120).optional(),
-    landmark: z.string().max(200).optional(),
-    monthlyTier: z.string().max(80).optional(),
-    roomOptions: z.array(z.string().max(80)).max(20),
-    publishedFacts: z.array(z.string().max(200)).max(40),
-    sourceUrl: z.string().url().optional(),
-    retrievedOn: z.string().optional(),
-    photos: z.array(z.record(z.string(), z.string())).max(20),
-    provenance: z.array(z.record(z.string(), z.string())).max(80),
-    state: z.enum(["Draft", "Review", "Published"]),
-  });
   const unitInput = z.strictObject({
     propertyId: idInput,
     code: z.string().min(1).max(80),
@@ -764,62 +929,193 @@ export function createAuthRouter(
     sellable: z.boolean().default(true),
   });
 
+  const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const propertyQuery = z.object({
+    search: z.string().max(100).optional(),
+    locality: z.string().max(120).optional(),
+    page: z.coerce.number().int().min(1).max(1000).default(1),
+  });
+  const propertyFilter = (query: z.infer<typeof propertyQuery>) => ({
+    archived: false,
+    ...(query.locality && { locality: query.locality }),
+    ...(query.search && {
+      $or: [{ name: new RegExp(escapeRegex(query.search), "i") }, { publicId: query.search }],
+    }),
+  });
+  // Public reads only ever see Published, non-archived records; a state parameter is refused
+  // rather than silently ignored so stale clients cannot assume drafts are reachable here.
   router.get("/properties", async (req, res) => {
     const db = await database();
-    const query = z
-      .object({
-        search: z.string().max(100).optional(),
-        locality: z.string().max(120).optional(),
-        state: z.enum(["Draft", "Review", "Published"]).optional(),
-        page: z.coerce.number().int().min(1).default(1),
-      })
-      .parse(req.query);
-    const filter = {
-      archived: false,
-      ...(query.state ? { state: query.state } : { state: "Published" }),
-      ...(query.locality && { locality: query.locality }),
-      ...(query.search && {
-        $or: [
-          { name: new RegExp(query.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") },
-          { publicId: query.search },
-        ],
-      }),
-    };
+    const query = input(
+      propertyQuery.extend({ state: z.literal("Published").optional() }),
+      req.query,
+    );
+    const filter = { ...propertyFilter(query), state: "Published" };
     const rows = await db.properties
       .find(filter)
+      .select(publicFields.join(" "))
+      .setOptions({ useBigInt64: true })
       .sort({ name: 1, _id: 1 })
       .skip((query.page - 1) * 25)
       .limit(26)
-      .lean();
-    sendData(res, { properties: rows.slice(0, 25), hasMore: rows.length > 25 });
+      .lean<PropertyRow[]>();
+    sendData(res, { properties: rows.slice(0, 25).map(publicProperty), hasMore: rows.length > 25 });
   });
+  router.get(
+    "/staff/properties/options",
+    authenticateCompany,
+    permit("properties.view"),
+    async (_req, res) => {
+      const db = await database();
+      const localities = await db.properties.distinct("locality", { archived: false });
+      const settings = await db.settings.findOne({ key: "operations" }).select("zones").lean();
+      sendData(res, { localities, zones: settings?.zones ?? [] });
+    },
+  );
+
+  // Staff listing across every workflow state, with optional id resolution for selectors.
+  router.get(
+    "/staff/properties",
+    authenticateCompany,
+    permit("properties.view"),
+    async (req, res) => {
+      const db = await database();
+      const query = input(
+        propertyQuery.extend({
+          state: z.enum(["Draft", "Review", "Published"]).optional(),
+          ids: z
+            .string()
+            .max(25 * 25)
+            .transform((value) => value.split(",").filter(Boolean))
+            .pipe(z.array(idInput).max(25))
+            .optional(),
+        }),
+        req.query,
+      );
+      const filter = {
+        ...propertyFilter(query),
+        ...(query.state && { state: query.state }),
+        ...(query.ids && { _id: { $in: query.ids } }),
+      };
+      const rows = await db.properties
+        .find(filter)
+        .setOptions({ useBigInt64: true })
+        .sort({ name: 1, _id: 1 })
+        .skip((query.page - 1) * 25)
+        .limit(26)
+        .lean();
+      sendData(res, { properties: rows.slice(0, 25), hasMore: rows.length > 25 });
+    },
+  );
   router.get("/properties/:id", async (req, res) => {
-    const db = await database();
-    const property = await db.properties
-      .findOne({
-        $or: [
-          { publicId: req.params.id },
-          ...(idInput.safeParse(req.params.id).success ? [{ _id: req.params.id }] : []),
-        ],
-        archived: false,
-      })
+    const property = await findPublished(await database(), req.params.id);
+    if (!property) throw new HttpError("NOT_FOUND");
+    sendData(res, publicProperty(property));
+  });
+
+  const editable = { archived: false, state: "Draft" };
+  const propertyIdParam = (req: Request) => input(idInput, req.params["id"]);
+  const requirePropertyInput = <T>(schema: z.ZodType<T>, value: unknown) => {
+    const result = schema.safeParse(value);
+    if (!result.success) {
+      const messages = result.error.issues.map(
+        (issue) => `${issue.path.join(".") || "Property"} — ${issue.message}`,
+      );
+      throw new HttpError("INVALID_BODY", messages.join(" ").slice(0, 800));
+    }
+    return result.data;
+  };
+  const auditProperty = (
+    db: Database,
+    tx: ClientSession,
+    res: Response,
+    action: string,
+    id: unknown,
+    fields: string[],
+  ) =>
+    db.audit_events.create(
+      [
+        {
+          ...audited(res, `property.${action}`, "properties", id),
+          change: { fields },
+        },
+      ],
+      { session: tx },
+    );
+  // A new active dependency must write the same property row as archive. A concurrent
+  // transaction retries against the latest state instead of attaching to an archived record.
+  async function guardPropertyDependency(
+    db: Database,
+    tx: ClientSession,
+    res: Response,
+    id: unknown,
+    collection: string,
+  ) {
+    const guarded = await db.properties
+      .findOneAndUpdate({ _id: id, archived: false }, { $inc: { revision: 1 } }, { session: tx })
+      .select("_id")
       .lean();
-    if (!property || property.state !== "Published") throw new HttpError("NOT_FOUND");
-    sendData(res, property);
+    if (!guarded) throw new HttpError("CONFLICT", "Choose an active property.");
+    await auditProperty(db, tx, res, "dependency", guarded._id, [collection]);
+  }
+  const checkZone = async (db: Database, tx: ClientSession, zone?: string | null) => {
+    if (!zone) return;
+    const settings = await db.settings.findOne({ key: "operations" }).session(tx).lean();
+    if (!settings?.zones?.includes(zone)) {
+      throw new HttpError("INVALID_BODY", "Choose a configured operational zone.");
+    }
+  };
+  const propertyChanges = (values: Record<string, unknown>) => ({
+    $set: Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null)),
+    $unset: Object.fromEntries(
+      Object.entries(values)
+        .filter(([, value]) => value === null)
+        .map(([key]) => [key, ""]),
+    ),
   });
   router.post("/properties", authenticateCompany, permit("properties.create"), async (req, res) => {
     const db = await database();
-    const payload = input(propertyInput, req.body);
-    const actor = authenticated(res).user;
-    const created = await db.connection.transaction(async (tx) => {
-      const [property] = await db.properties.create(
-        [{ ...payload, createdAt: new Date(), updatedAt: new Date() }],
-        { session: tx },
-      );
-      await audit(db, tx, res, "property.create", actor, undefined);
-      return property;
-    });
-    sendData(res, created);
+    const payload = requirePropertyInput(propertyInput.omit({ photos: true }), req.body);
+    const values = propertyChanges({
+      ...payload,
+      verification: {
+        origin: payload.sourceUrl ? "imported" : "manual",
+      },
+    }).$set;
+    const slug = propertySlug(payload.name);
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const publicId =
+        attempt || /^[a-f0-9]{24}$/.test(slug) || slug.startsWith("locality-")
+          ? `property-${slug}-${randomUUID().slice(0, 8)}`
+          : slug;
+      try {
+        const created = await db.connection.transaction(async (tx) => {
+          await checkZone(db, tx, payload.zone);
+          const property = (
+            await db.properties.create(
+              [
+                {
+                  ...values,
+                  publicId,
+                  state: "Draft",
+                  createdAt: new Date(),
+                  updatedAt: new Date(),
+                },
+              ],
+              { session: tx },
+            )
+          )[0]!;
+          await auditProperty(db, tx, res, "create", property._id, Object.keys(values));
+          return property.toObject();
+        });
+        sendData(res, created);
+        return;
+      } catch (error) {
+        const duplicate = error as { code?: number; keyPattern?: { publicId?: number } };
+        if (duplicate.code !== 11000 || !duplicate.keyPattern?.publicId) throw error;
+      }
+    }
+    throw new HttpError("CONFLICT", "Could not allocate a property ID. Try again.");
   });
   router.patch(
     "/properties/:id",
@@ -827,21 +1123,148 @@ export function createAuthRouter(
     permit("properties.edit"),
     async (req, res) => {
       const db = await database();
-      const payload = input(propertyInput.partial(), req.body);
-      const property = await db.properties
-        .findOneAndUpdate(
-          { _id: req.params.id, archived: false },
-          { $set: { ...payload, updatedAt: new Date() }, $inc: { revision: 1 } },
-          { returnDocument: "after" },
-        )
-        .lean();
-      if (!property) throw new HttpError("NOT_FOUND");
+      const id = propertyIdParam(req);
+      const { revision, ...payload } = requirePropertyInput(
+        propertyInput.partial().extend({ revision: propertyRevision }),
+        req.body,
+      );
+      const property = await db.connection.transaction(async (tx) => {
+        const current = await db.properties
+          .findOne({ _id: id, ...editable, revision })
+          .session(tx)
+          .lean<PropertyRow | null>();
+        if (!current)
+          throw new HttpError(
+            "CONFLICT",
+            "Reload the property. Only current drafts can be edited.",
+          );
+        if (payload.zone !== current.zone) await checkZone(db, tx, payload.zone);
+        const { photos, ...values } = payload;
+        const actorId = String(authenticated(res).user._id);
+        const gallery =
+          photos &&
+          (await Promise.all(
+            photos.map(async ({ assetKey, alt, rightsConfirmed }) => {
+              const existing = current.photos.find((photo) => photo.assetKey === assetKey);
+              if (existing) return { ...existing, alt };
+              if (!rightsConfirmed || !isStagedFor(assetKey, id, actorId)) {
+                throw new HttpError(
+                  "INVALID_BODY",
+                  "Upload this image for this property and confirm publication rights.",
+                );
+              }
+              await readPropertyImage(media, assetKey);
+              return {
+                origin: "uploaded",
+                assetKey,
+                alt,
+                rightsConfirmedByUserId: actorId,
+                rightsConfirmedAt: new Date(),
+              };
+            }),
+          ));
+        const changed = propertyChanges({
+          ...values,
+          ...(gallery && { photos: gallery }),
+          ...(current.verification?.origin === "manual" && {
+            verification: { origin: "manual" },
+          }),
+        });
+        const row = await db.properties
+          .findOneAndUpdate(
+            { _id: id, ...editable, revision },
+            { ...changed, $inc: { revision: 1 } },
+            { returnDocument: "after", session: tx, runValidators: true },
+          )
+          .setOptions({ useBigInt64: true })
+          .lean();
+        if (!row) throw new HttpError("CONFLICT");
+        await auditProperty(db, tx, res, "edit", row._id, Object.keys(payload));
+        return row;
+      });
       sendData(res, property);
     },
   );
+
+  let nextCleanup = 0;
+  const activeUploads = new Set<string>();
+  router.post(
+    "/staff/properties/:id/photos",
+    authenticateCompany,
+    permit("properties.edit"),
+    raw({ type: ["image/jpeg", "image/png", "image/webp"], limit: maxPhotoBytes, inflate: false }),
+    async (req, res) => {
+      const db = await database();
+      const id = propertyIdParam(req);
+      if (!(await db.properties.exists({ _id: id, ...editable }))) throw new HttpError("CONFLICT");
+      const actorId = String(authenticated(res).user._id);
+      const uploadScope = `${id}:${actorId}`;
+      if (activeUploads.has(uploadScope) || activeUploads.size >= 4) {
+        throw new HttpError("RATE_LIMITED", "Wait for the current image upload to finish.");
+      }
+      activeUploads.add(uploadScope);
+      try {
+        if (Date.now() >= nextCleanup) {
+          nextCleanup = Date.now() + 60 * 60 * 1000;
+          await cleanPropertyMedia(media, async (key) =>
+            Boolean(await db.properties.exists({ "photos.assetKey": key })),
+          ).catch(() => console.warn("Property media cleanup failed"));
+        }
+        let count = 0;
+        for await (const key of media.list()) {
+          if (isStagedFor(key, id, actorId) && ++count >= 40) throw new HttpError("RATE_LIMITED");
+        }
+        const bytes = await encodePropertyImage(req.body as Buffer, req.get("content-type") ?? "");
+        const assetKey = uploadAssetKey(id, actorId);
+        await media.write(assetKey, bytes);
+        sendData(res, { assetKey });
+      } finally {
+        activeUploads.delete(uploadScope);
+      }
+    },
+  );
+  router.get(
+    "/staff/properties/:id/photos/:key",
+    authenticateCompany,
+    permit("properties.view"),
+    async (req, res) => {
+      const id = propertyIdParam(req);
+      const db = await database();
+      const key = input(z.string(), req.params.key);
+      const property = await db.properties
+        .findOne({ _id: id, archived: false })
+        .lean<PropertyRow | null>();
+      if (
+        !property ||
+        !(
+          property.photos.some((photo) => photo.origin === "uploaded" && photo.assetKey === key) ||
+          (property.state === "Draft" && isStagedFor(key, id, String(authenticated(res).user._id)))
+        )
+      ) {
+        throw new HttpError("NOT_FOUND");
+      }
+      res
+        .set("Cross-Origin-Resource-Policy", "cross-origin")
+        .type("webp")
+        .send(await readPropertyImage(media, key));
+    },
+  );
+
+  const trustedHosts = new Set(
+    (process.env["XPLORE_PROPERTY_SOURCE_HOSTS"] ?? "gharpayy.com,www.gharpayy.com")
+      .split(",")
+      .map((host) => host.trim().toLowerCase()),
+  );
+  const trustedSource = (value?: string) =>
+    Boolean(
+      value && httpsSource.safeParse(value).success && trustedHosts.has(new URL(value).hostname),
+    );
+  const checkedDate = (value?: string) =>
+    Boolean(value && z.iso.date().safeParse(value).success && value <= businessToday());
   for (const [action, permission] of [
     ["review", "properties.review"],
     ["publish", "properties.publish"],
+    ["return-to-draft", "properties.publish"],
     ["archive", "properties.archive"],
   ] as const) {
     router.post(
@@ -850,27 +1273,164 @@ export function createAuthRouter(
       permit(permission),
       async (req, res) => {
         const db = await database();
-        const actor = authenticated(res).user;
-        const set =
-          action === "archive"
-            ? { archived: true }
-            : action === "publish"
-              ? { state: "Published", publishedAt: new Date() }
-              : { state: "Review" };
-        const property = await db.properties
-          .findOneAndUpdate(
-            { _id: req.params.id, archived: false },
-            { $set: set, $inc: { revision: 1 } },
-            { returnDocument: "after" },
-          )
-          .lean();
-        if (!property) throw new HttpError("NOT_FOUND");
-        const auditSession = await db.connection.startSession();
-        try {
-          await audit(db, auditSession, res, `property.${action}`, actor);
-        } finally {
-          await auditSession.endSession();
-        }
+        const id = propertyIdParam(req);
+        const { revision, approveUploadedPhotos } = input(
+          z.strictObject({
+            revision: propertyRevision,
+            approveUploadedPhotos: z.literal(true).optional(),
+          }),
+          req.body,
+        );
+        const states = {
+          review: ["Draft"],
+          publish: ["Review"],
+          "return-to-draft": ["Review", "Published"],
+          archive: ["Draft", "Review", "Published"],
+        };
+        const selector = { _id: id, revision, archived: false, state: { $in: states[action] } };
+        const property = await db.connection.transaction(async (tx) => {
+          const current = await db.properties
+            .findOne(selector)
+            .session(tx)
+            .lean<PropertyRow | null>();
+          if (!current)
+            throw new HttpError(
+              "CONFLICT",
+              "Reload the property. Its state or revision has changed.",
+            );
+          const values: Record<string, unknown> = {};
+          if (action === "review") values["state"] = "Review";
+          if (action === "return-to-draft") {
+            values["state"] = "Draft";
+            values["publishedAt"] = null;
+            values["verification"] = current.verification?.origin
+              ? { origin: current.verification.origin }
+              : null;
+          }
+          if (action === "publish") {
+            const origin =
+              current.verification?.origin ?? (current.sourceUrl ? "imported" : "manual");
+            const importedInvalid =
+              origin === "imported" &&
+              (!trustedSource(current.sourceUrl) ||
+                !checkedDate(current.retrievedOn) ||
+                current.provenance.some(
+                  (entry) => !trustedSource(entry.sourceUrl) || !checkedDate(entry.checkedOn),
+                ));
+            if (importedInvalid) {
+              throw new HttpError(
+                "INVALID_BODY",
+                "Publication requires a trusted property source and valid evidence dates.",
+              );
+            }
+            if (origin === "manual") {
+              values["verification"] = {
+                origin: "manual",
+                verifiedByUserId: authenticated(res).user._id,
+                verifiedAt: new Date(),
+              };
+            }
+            const now = new Date();
+            values["photos"] = await Promise.all(
+              current.photos.map(async (photo) => {
+                if (photo.origin === "uploaded") {
+                  if (
+                    !photo.rightsConfirmedAt ||
+                    !photo.rightsConfirmedByUserId ||
+                    (!photo.approvedAt && !approveUploadedPhotos)
+                  ) {
+                    throw new HttpError(
+                      "INVALID_BODY",
+                      "Confirm approval of the uploaded property images before publishing.",
+                    );
+                  }
+                  await readPropertyImage(media, photo.assetKey);
+                  return photo.approvedAt
+                    ? photo
+                    : {
+                        ...photo,
+                        approvedAt: now,
+                        approvedByUserId: authenticated(res).user._id,
+                      };
+                }
+                const { origin: _origin, ...sourced } = photo;
+                if (
+                  !sourcedPhoto.safeParse(sourced).success ||
+                  !trustedSource(photo.sourceUrl) ||
+                  !checkedDate(photo.verifiedOn) ||
+                  !photo.assetKey.startsWith(`${current.publicId}/`)
+                ) {
+                  throw new HttpError(
+                    "INVALID_BODY",
+                    "A sourced photo is missing valid property-specific evidence.",
+                  );
+                }
+                return photo;
+              }),
+            );
+            values["state"] = "Published";
+            values["publishedAt"] = now;
+          }
+          if (action === "archive") {
+            const units = await db.units
+              .find({ propertyId: id })
+              .select("_id archived")
+              .session(tx)
+              .lean();
+            const unitId = { $in: units.map((unit) => unit._id) };
+            const dependency =
+              units.some((unit) => !unit.archived) ||
+              (await db.bookings
+                .exists({ unitId, archived: false, status: { $in: ["Confirmed", "Checked-in"] } })
+                .session(tx)) ||
+              (await db.quotes
+                .exists({
+                  unitId,
+                  archived: false,
+                  checkOut: { $gte: businessToday() },
+                  status: { $in: ["Draft", "Approved", "Shared"] },
+                })
+                .session(tx)) ||
+              (await db.property_ownerships
+                .exists({ propertyId: id, archived: false, accessStatus: "Active" })
+                .session(tx)) ||
+              (await db.enquiries
+                .exists({
+                  propertyId: id,
+                  archived: false,
+                  stage: { $nin: ["Checked-out", "Lost"] },
+                })
+                .session(tx)) ||
+              (await db.cohorts
+                .exists({
+                  propertyId: id,
+                  archived: false,
+                  checkOut: { $gte: businessToday() },
+                  approval: { $in: ["Requested", "Approved"] },
+                })
+                .session(tx));
+            if (dependency)
+              throw new HttpError(
+                "CONFLICT",
+                "Resolve this property's active dependencies before archiving.",
+              );
+            values["archived"] = true;
+          }
+          const row = await db.properties
+            .findOneAndUpdate(
+              selector,
+              {
+                ...propertyChanges(values),
+                $inc: { revision: 1 },
+              },
+              { returnDocument: "after", session: tx, runValidators: true },
+            )
+            .setOptions({ useBigInt64: true })
+            .lean();
+          if (!row) throw new HttpError("CONFLICT");
+          await auditProperty(db, tx, res, action, row._id, Object.keys(values));
+          return row;
+        });
         sendData(res, property);
       },
     );
@@ -879,20 +1439,24 @@ export function createAuthRouter(
     const db = await database();
     const payload = input(unitInput, req.body);
     if (payload.kind === "Bed" && payload.capacity !== 1) throw new HttpError("INVALID_BODY");
-    if (payload.kind === "Bed" && payload.parentUnitId) {
-      const parent = await db.units.findOne({
-        _id: payload.parentUnitId,
-        propertyId: payload.propertyId,
-        kind: "Room",
-        archived: false,
-      });
-      if (!parent) throw new HttpError("INVALID_BODY");
-    }
-    const created = await db.units.create({
-      ...payload,
-      propertyId: payload.propertyId,
-      createdAt: new Date(),
-      updatedAt: new Date(),
+    const created = await db.connection.transaction(async (tx) => {
+      if (payload.kind === "Bed" && payload.parentUnitId) {
+        const parent = await db.units
+          .exists({
+            _id: payload.parentUnitId,
+            propertyId: payload.propertyId,
+            kind: "Room",
+            archived: false,
+          })
+          .session(tx);
+        if (!parent) throw new HttpError("INVALID_BODY");
+      }
+      await guardPropertyDependency(db, tx, res, payload.propertyId, "units");
+      const [unit] = await db.units.create(
+        [{ ...payload, createdAt: new Date(), updatedAt: new Date() }],
+        { session: tx },
+      );
+      return unit;
     });
     sendData(res, created);
   });
@@ -982,20 +1546,168 @@ export function createAuthRouter(
     const payload = input(
       z.strictObject({
         propertyId: idInput,
-        onboardingAlias: z.string().min(1).max(120),
-        onboardingContact: z.string().max(160).optional(),
+        ownerUserId: idInput,
       }),
       req.body,
     );
-    sendData(
-      res,
-      await db.property_ownerships.create({
-        ...payload,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      }),
-    );
+    const created = await db.connection.transaction(async (tx) => {
+      await authorizeWrite(db, req, tx, "ownership.manage");
+      const [property, owner, conflict] = await Promise.all([
+        db.properties.findOne({ _id: payload.propertyId, archived: false }).session(tx).lean(),
+        db.users
+          .findOne({ _id: payload.ownerUserId, role: "Property Owner", status: "Active" })
+          .session(tx)
+          .lean(),
+        db.property_ownerships
+          .findOne({
+            propertyId: payload.propertyId,
+            ownerUserId: payload.ownerUserId,
+            archived: false,
+          })
+          .session(tx)
+          .lean(),
+      ]);
+      if (!property || !owner) throw new HttpError("INVALID_BODY");
+      if (conflict) throw new HttpError("CONFLICT");
+      const now = new Date();
+      const [row] = await db.property_ownerships.create(
+        [
+          {
+            ...payload,
+            onboardingAlias: owner.displayName,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+        { session: tx },
+      );
+      if (!row) throw new HttpError("CONFLICT");
+      await db.audit_events.create(
+        [audited(res, "ownership.create", "property_ownerships", row._id)],
+        { session: tx },
+      );
+      return row;
+    }).catch(rethrowDuplicate);
+    sendData(res, created);
   });
+  // Only active Property Owner accounts may be assigned.
+  router.get(
+    "/ownerships/owner-candidates",
+    authenticateCompany,
+    permit("ownership.manage"),
+    async (req, res) => {
+      const db = await database();
+      const query = input(
+        z.object({
+          search: z.string().max(100).optional(),
+          page: z.coerce.number().int().min(1).max(1000).default(1),
+          ids: z
+            .string()
+            .max(25 * 25)
+            .transform((value) => value.split(",").filter(Boolean))
+            .pipe(z.array(idInput).max(25))
+            .optional(),
+        }),
+        req.query,
+      );
+      const pattern = query.search?.trim() && new RegExp(escapeRegex(query.search.trim()), "i");
+      const rows = await db.users
+        .find({
+          role: "Property Owner",
+          status: "Active",
+          ...(pattern && { $or: [{ email: pattern }, { displayName: pattern }, { mobile: pattern }] }),
+          ...(query.ids && { _id: { $in: query.ids } }),
+        })
+        .select({ displayName: 1, email: 1, mobile: 1, status: 1 })
+        .sort({ displayName: 1, _id: 1 })
+        .skip((query.page - 1) * 25)
+        .limit(26)
+        .lean();
+      sendData(res, {
+        owners: rows.slice(0, 25).map((row) => ({
+          id: String(row._id),
+          displayName: row.displayName,
+          email: row.email,
+          ...(row.mobile && { mobile: row.mobile }),
+          status: row.status,
+        })),
+        hasMore: rows.length > 25,
+      });
+    },
+  );
+  // Linking sets ownerUserId only; access still needs the checks and a separate grant. A record
+  // with active access must be revoked before its owner can change.
+  router.post(
+    "/ownerships/:id/link",
+    authenticateCompany,
+    permit("ownership.manage"),
+    async (req, res) => {
+      if (!idInput.safeParse(req.params.id).success) throw new HttpError("NOT_FOUND");
+      const { ownerUserId } = input(z.strictObject({ ownerUserId: idInput }), req.body);
+      const db = await database();
+      const row = await db.connection.transaction(async (tx) => {
+        await authorizeWrite(db, req, tx, "ownership.manage");
+        const owner = await db.users
+          .findOne({ _id: ownerUserId, role: "Property Owner", status: { $ne: "Inactive" } })
+          .session(tx)
+          .lean();
+        if (!owner) throw new HttpError("INVALID_BODY");
+        const record = await db.property_ownerships
+          .findOne({ _id: req.params.id, archived: false })
+          .session(tx)
+          .lean();
+        if (!record) throw new HttpError("NOT_FOUND");
+        if (record.accessStatus === "Active") throw new HttpError("CONFLICT");
+        const updated = await db.property_ownerships
+          .findOneAndUpdate(
+            { _id: record._id, revision: record.revision, accessStatus: { $ne: "Active" } },
+            { $set: { ownerUserId: owner._id, updatedAt: new Date() }, $inc: { revision: 1 } },
+            { returnDocument: "after", session: tx },
+          )
+          .lean();
+        if (!updated) throw new HttpError("CONFLICT");
+        await db.audit_events.create(
+          [audited(res, "ownership.link", "property_ownerships", record._id)],
+          { session: tx },
+        );
+        return updated;
+      }).catch(rethrowDuplicate);
+      sendData(res, row);
+    },
+  );
+  router.post(
+    "/ownerships/:id/unlink",
+    authenticateCompany,
+    permit("ownership.manage"),
+    async (req, res) => {
+      if (!idInput.safeParse(req.params.id).success) throw new HttpError("NOT_FOUND");
+      const db = await database();
+      const row = await db.connection.transaction(async (tx) => {
+        await authorizeWrite(db, req, tx, "ownership.manage");
+        const record = await db.property_ownerships
+          .findOne({ _id: req.params.id, archived: false })
+          .session(tx)
+          .lean();
+        if (!record) throw new HttpError("NOT_FOUND");
+        if (record.accessStatus === "Active" || !record.ownerUserId)
+          throw new HttpError("CONFLICT");
+        const updated = await db.property_ownerships
+          .findOneAndUpdate(
+            { _id: record._id, revision: record.revision, accessStatus: { $ne: "Active" } },
+            { $unset: { ownerUserId: 1 }, $set: { updatedAt: new Date() }, $inc: { revision: 1 } },
+            { returnDocument: "after", session: tx },
+          )
+          .lean();
+        if (!updated) throw new HttpError("CONFLICT");
+        await db.audit_events.create(
+          [audited(res, "ownership.unlink", "property_ownerships", record._id)],
+          { session: tx },
+        );
+        return updated;
+      });
+      sendData(res, row);
+    },
+  );
   router.patch(
     "/ownerships/:id",
     authenticateCompany,
@@ -1010,14 +1722,24 @@ export function createAuthRouter(
         }),
         req.body,
       );
-      const updated = await db.property_ownerships
-        .findOneAndUpdate(
-          { _id: req.params.id, archived: false },
-          { $set: { ...payload, updatedAt: new Date() }, $inc: { revision: 1 } },
-          { returnDocument: "after" },
-        )
-        .lean();
-      if (!updated) throw new HttpError("NOT_FOUND");
+      if (!idInput.safeParse(req.params.id).success) throw new HttpError("NOT_FOUND");
+      // The edit and its audit event commit together, like link and unlink.
+      const updated = await db.connection.transaction(async (tx) => {
+        await authorizeWrite(db, req, tx, "ownership.manage");
+        const row = await db.property_ownerships
+          .findOneAndUpdate(
+            { _id: req.params.id, archived: false },
+            { $set: { ...payload, updatedAt: new Date() }, $inc: { revision: 1 } },
+            { returnDocument: "after", session: tx },
+          )
+          .lean();
+        if (!row) throw new HttpError("NOT_FOUND");
+        await db.audit_events.create(
+          [audited(res, "ownership.update", "property_ownerships", row._id)],
+          { session: tx },
+        );
+        return row;
+      });
       sendData(res, updated);
     },
   );
@@ -1037,17 +1759,21 @@ export function createAuthRouter(
         req.body,
       );
       const onboardingStatus = Object.values(payload).every(Boolean) ? "Ready" : "Review";
-      const updated = await db.property_ownerships
-        .findOneAndUpdate(
-          { _id: req.params.id, archived: false },
-          {
-            $set: { checks: payload, onboardingStatus, updatedAt: new Date() },
-            $inc: { revision: 1 },
-          },
-          { returnDocument: "after" },
-        )
-        .lean();
-      if (!updated) throw new HttpError("NOT_FOUND");
+      const updated = await db.connection.transaction(async (tx) => {
+        const row = await db.property_ownerships
+          .findOneAndUpdate(
+            { _id: req.params.id, archived: false, accessStatus: { $ne: "Active" } },
+            { $set: { checks: payload, onboardingStatus, updatedAt: new Date() }, $inc: { revision: 1 } },
+            { returnDocument: "after", session: tx },
+          )
+          .lean();
+        if (!row) throw new HttpError("CONFLICT");
+        await db.audit_events.create(
+          [audited(res, "ownership.verify", "property_ownerships", row._id)],
+          { session: tx },
+        );
+        return row;
+      });
       sendData(res, updated);
     },
   );
@@ -1058,31 +1784,56 @@ export function createAuthRouter(
     async (req, res) => {
       const db = await database();
       const actor = authenticated(res).user;
-      const record = await db.property_ownerships.findById(req.params.id);
-      const checks = record?.checks as
-        { agreement?: boolean; identity?: boolean; photos?: boolean; terms?: boolean } | undefined;
-      if (
-        !record ||
-        !record.ownerUserId ||
-        !checks?.agreement ||
-        !checks.identity ||
-        !checks.photos ||
-        !checks.terms
-      )
-        throw new HttpError("INVALID_BODY");
-      sendData(
-        res,
-        await db.property_ownerships
-          .findByIdAndUpdate(
-            req.params.id,
+      const updated = await db.connection.transaction(async (tx) => {
+        const record = await db.property_ownerships
+          .findOne({ _id: req.params.id, archived: false })
+          .session(tx);
+        const checks = record?.checks as
+          | { agreement?: boolean; identity?: boolean; photos?: boolean; terms?: boolean }
+          | undefined;
+        if (
+          !record?.ownerUserId ||
+          !checks?.agreement ||
+          !checks.identity ||
+          !checks.photos ||
+          !checks.terms
+        ) {
+          throw new HttpError("INVALID_BODY");
+        }
+        const owner = await db.users
+          .exists({
+            _id: record.ownerUserId,
+            role: "Property Owner",
+            status: "Active",
+          })
+          .session(tx);
+        if (!owner) throw new HttpError("INVALID_BODY");
+        const property = await db.properties
+          .findOne({ _id: record.propertyId, archived: false, state: "Published" })
+          .session(tx)
+          .select("_id")
+          .lean();
+        if (!property) throw new HttpError("INVALID_BODY");
+        await guardPropertyDependency(db, tx, res, record.propertyId, "property_ownerships");
+        const granted = await db.property_ownerships
+          .findOneAndUpdate(
+            { _id: record._id, revision: record.revision, archived: false },
             {
               $set: { accessStatus: "Active", grantedByUserId: actor._id, grantedAt: new Date() },
               $inc: { revision: 1 },
             },
-            { returnDocument: "after" },
+            { returnDocument: "after", session: tx },
           )
-          .lean(),
-      );
+          .lean();
+        if (!granted) throw new HttpError("CONFLICT");
+        await db.audit_events.create(
+          [audited(res, "ownership.grant", "property_ownerships", granted._id)],
+          { session: tx },
+        );
+        return granted;
+      }).catch(rethrowDuplicate);
+      if (!updated) throw new HttpError("CONFLICT");
+      sendData(res, updated);
     },
   );
   router.post(
@@ -1091,13 +1842,19 @@ export function createAuthRouter(
     permit("ownership.revoke"),
     async (req, res) => {
       const db = await database();
-      const updated = await db.property_ownerships
-        .findByIdAndUpdate(
-          req.params.id,
+      const updated = await db.connection.transaction(async (tx) => {
+        const row = await db.property_ownerships.findOneAndUpdate(
+          { _id: req.params.id, archived: false, accessStatus: "Active" },
           { $set: { accessStatus: "Revoked", revokedAt: new Date() }, $inc: { revision: 1 } },
-          { returnDocument: "after" },
-        )
-        .lean();
+          { returnDocument: "after", session: tx },
+        ).lean();
+        if (!row) throw new HttpError("NOT_FOUND");
+        await db.audit_events.create(
+          [audited(res, "ownership.revoke", "property_ownerships", row._id)],
+          { session: tx },
+        );
+        return row;
+      });
       if (!updated) throw new HttpError("NOT_FOUND");
       sendData(res, updated);
     },
@@ -1360,19 +2117,29 @@ export function createAuthRouter(
       ...(query.assigneeId && { assigneeId: query.assigneeId }),
       ...(query.kind && { kind: query.kind }),
     };
-    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
+    const term = query.search?.trim();
+    if (term) {
+      // Company roles (Super Admin and Staff) may see guest names and contact numbers (D3), so
+      // those fields are searchable here; the dedupe key and digests stay hidden.
+      const pattern = new RegExp(escapeRegex(term), "i");
+      filter.$or = [
+        { alias: pattern },
+        { "contact.name": pattern },
+        { "contact.phoneE164": pattern },
+        { kind: pattern },
+        { channel: pattern },
+        { campaign: pattern },
+        { stage: pattern },
+        ...(idInput.safeParse(term).success ? [{ _id: term }] : []),
+      ];
+    }
     const rows = await db.enquiries
       .find(filter)
+      .select(guestContact)
       .sort({ createdAt: -1, _id: -1 })
       .skip((query.page - 1) * 25)
       .limit(26)
       .lean();
-    if (actor.role === "Reviewer")
-      rows.forEach((row: any) => {
-        delete row.contact;
-        delete row.preferences;
-        delete row.customerUserId;
-      });
     sendData(res, { enquiries: rows.slice(0, 25), hasMore: rows.length > 25 });
   });
   router.get("/staff/enquiries/:id", authenticateCompany, async (req, res) => {
@@ -1381,14 +2148,8 @@ export function createAuthRouter(
     if (!hasPermission(actor, "enquiries.view")) throw new HttpError("FORBIDDEN");
     const db = (await database()) as any;
     const filter: any = { _id: req.params.id, archived: false };
-    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
-    const row = await db.enquiries.findOne(filter).lean();
+    const row = await db.enquiries.findOne(filter).select(guestContact).lean();
     if (!row) throw new HttpError("NOT_FOUND");
-    if (actor.role === "Reviewer") {
-      delete row.contact;
-      delete row.preferences;
-      delete row.customerUserId;
-    }
     sendData(res, row);
   });
   router.patch("/staff/enquiries/:id", authenticateCompany, async (req, res) => {
@@ -1397,7 +2158,8 @@ export function createAuthRouter(
     if (!hasPermission(actor, "enquiries.manage")) throw new HttpError("FORBIDDEN");
     const changes = input(
       z.strictObject({
-        alias: z.string().max(120).optional(),
+        // Alias is required and never returned; an empty value would erase it silently.
+        alias: z.string().trim().min(1).max(120).optional(),
         assigneeId: idInput.nullable().optional(),
         propertyId: idInput.nullable().optional(),
         reason: z.string().max(500).optional(),
@@ -1405,23 +2167,31 @@ export function createAuthRouter(
       req.body,
     );
     const db = (await database()) as any;
-    const filter: any = { _id: req.params.id, archived: false };
-    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
-    const row = await db.enquiries
-      .findOneAndUpdate(
-        filter,
-        { $set: changes, $inc: { revision: 1 }, $currentDate: { updatedAt: true } },
-        { returnDocument: "after" },
-      )
-      .lean();
-    if (!row) throw new HttpError("NOT_FOUND");
-    await db.audit_events.create({
-      requestId: res.locals.requestId,
-      actorUserId: authenticated(res).user._id,
-      action: "enquiry.update",
-      entityType: "enquiries",
-      entityId: row._id,
-      outcome: "Succeeded",
+    if (
+      changes.assigneeId &&
+      !(await db.users.exists({
+        _id: changes.assigneeId,
+        status: "Active",
+        role: { $in: [...companyRoles] },
+      }))
+    )
+      throw new HttpError("INVALID_BODY");
+    const row = await db.connection.transaction(async (tx: ClientSession) => {
+      if (changes.propertyId) {
+        await guardPropertyDependency(db, tx, res, changes.propertyId, "enquiries");
+      }
+      const updated = await db.enquiries
+        .findOneAndUpdate(
+          { _id: req.params.id, archived: false },
+          { $set: changes, $inc: { revision: 1 }, $currentDate: { updatedAt: true } },
+          { returnDocument: "after", session: tx },
+        )
+        .lean();
+      if (!updated) throw new HttpError("NOT_FOUND");
+      await db.audit_events.create([audited(res, "enquiry.update", "enquiries", updated._id)], {
+        session: tx,
+      });
+      return updated;
     });
     sendData(res, row);
   });
@@ -1435,7 +2205,6 @@ export function createAuthRouter(
     );
     const db = (await database()) as any;
     const filter: any = { _id: req.params.id, archived: false };
-    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
     const current = await db.enquiries.findOne(filter).lean();
     if (!current || !transitionMap[current.stage]?.includes(payload.stage))
       throw new HttpError("CONFLICT");
@@ -1543,7 +2312,7 @@ export function createAuthRouter(
   router.post(
     "/rate-rules/:id/approve",
     authenticateCompany,
-    permit("rate_rules.manage"),
+    permit("rate_rules.approve"),
     async (req, res) => {
       const auth = authenticated(res);
       const db = (await database()) as any;
@@ -1791,7 +2560,7 @@ export function createAuthRouter(
   router.post(
     "/quotes/:id/approve",
     authenticateCompany,
-    permit("quotes.manage"),
+    permit("quotes.approve"),
     async (req, res) => {
       const auth = authenticated(res);
       const db = (await database()) as any;
@@ -1971,7 +2740,7 @@ export function createAuthRouter(
       quote.checkOut <= booking.checkOut;
     return direct || extension ? booking : null;
   }
-  router.post("/invoices", authenticateCompany, permit("finance.manage"), async (req, res) => {
+  router.post("/invoices", authenticateCompany, permit("finance.draft"), async (req, res) => {
     const payload = input(invoicePayload, req.body);
     if (payload.dueDate < payload.documentDate) throw new HttpError("INVALID_BODY");
     if (payload.kind === "Invoice" && !payload.bookingId) throw new HttpError("INVALID_BODY");
@@ -2097,7 +2866,7 @@ export function createAuthRouter(
   router.get("/invoices/:id", authenticateCompany, permit("finance.view"), async (req, res) => {
     input(idInput, req.params.id);
     const db = (await database()) as any;
-    const manage = hasPermission(principal(authenticated(res)), "finance.manage");
+    const manage = hasPermission(principal(authenticated(res)), "finance.draft");
     const invoice = await db.invoices
       .findById(req.params.id)
       .select(manage ? "+issuer.gstin +issuer.address" : "")
@@ -2114,7 +2883,7 @@ export function createAuthRouter(
       heldDepositPaise: totals.heldDepositPaise,
     });
   });
-  router.patch("/invoices/:id", authenticateCompany, permit("finance.manage"), async (req, res) => {
+  router.patch("/invoices/:id", authenticateCompany, permit("finance.draft"), async (req, res) => {
     const payload = input(
       z
         .strictObject({
@@ -2160,7 +2929,7 @@ export function createAuthRouter(
   router.post(
     "/invoices/:id/issue",
     authenticateCompany,
-    permit("finance.manage"),
+    permit("finance.issue"),
     async (req, res) => {
       const db = (await database()) as any;
       const row = await db.connection.transaction(async (tx: ClientSession) => {
@@ -2204,7 +2973,7 @@ export function createAuthRouter(
   router.post(
     "/invoices/:id/void",
     authenticateCompany,
-    permit("finance.manage"),
+    permit("finance.issue"),
     async (req, res) => {
       const p = input(z.strictObject({ reason: z.string().trim().min(1).max(500) }), req.body);
       const db = (await database()) as any;
@@ -2263,7 +3032,14 @@ export function createAuthRouter(
       if (v.kind === "Collection" && v.originalPaymentId) issue("originalPaymentId");
       if (v.referenceKey && !v.method) issue("referenceKey");
     });
-  router.post("/payments", authenticateCompany, permit("finance.manage"), async (req, res) => {
+  router.post("/payments", authenticateCompany, permit("finance.collect"), async (req, res) => {
+    // Refunds and credits move money back to the guest: Super Admin only. Checked before the
+    // body is parsed, so anything other than a plain collection is refused without the right.
+    if (
+      (req.body as { kind?: unknown } | undefined)?.kind !== "Collection" &&
+      !hasPermission(principal(authenticated(res)), "finance.adjust")
+    )
+      throw new HttpError("FORBIDDEN");
     const payload = input(paymentPayload, req.body);
     if (payload.businessDate > businessToday()) throw new HttpError("INVALID_BODY");
     const db = (await database()) as any;
@@ -2377,7 +3153,7 @@ export function createAuthRouter(
       !(await db.users.exists({
         _id: p.assigneeId,
         status: "Active",
-        role: { $in: ["Super Admin", "Manager", "Operator", "Reviewer"] },
+        role: { $in: [...companyRoles] },
       }))
     )
       throw new HttpError("CONFLICT");
@@ -2498,16 +3274,20 @@ export function createAuthRouter(
   };
   /** Selected property and quote must exist and agree; the quote must be eligible. */
   async function checkCohortRefs(
-    db: any,
+    db: Database,
     value: { propertyId?: string | undefined; quoteId?: string | undefined },
+    tx: ClientSession,
+    res: Response,
   ) {
-    if (value.propertyId && !(await db.properties.exists({ _id: value.propertyId })))
-      throw new HttpError("CONFLICT");
+    if (value.propertyId) await guardPropertyDependency(db, tx, res, value.propertyId, "cohorts");
     if (value.quoteId) {
-      const quote = await db.quotes.findOne({ _id: value.quoteId, ...eligibleQuote() }).lean();
+      const quote = await db.quotes
+        .findOne({ _id: value.quoteId, ...eligibleQuote() })
+        .session(tx)
+        .lean();
       if (!quote) throw new HttpError("CONFLICT");
       if (value.propertyId) {
-        const unit = await db.units.findById(quote.unitId).lean();
+        const unit = await db.units.findById(quote.unitId).session(tx).lean();
         if (!unit || String(unit.propertyId) !== value.propertyId) throw new HttpError("CONFLICT");
       }
     }
@@ -2516,12 +3296,27 @@ export function createAuthRouter(
     const p = input(z.strictObject(cohortFields), req.body);
     if (p.checkIn >= p.checkOut) throw new HttpError("INVALID_BODY");
     const db = (await database()) as any;
-    await checkCohortRefs(db, p);
-    const now = new Date();
-    const [row] = await db.cohorts.create([
-      { ...p, approval: "Requested", archived: false, revision: 1, createdAt: now, updatedAt: now },
-    ]);
-    await db.audit_events.create(audited(res, "cohort.create", "cohorts", row._id));
+    const row = await db.connection.transaction(async (tx: ClientSession) => {
+      await checkCohortRefs(db, p, tx, res);
+      const now = new Date();
+      const [created] = await db.cohorts.create(
+        [
+          {
+            ...p,
+            approval: "Requested",
+            archived: false,
+            revision: 1,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+        { session: tx },
+      );
+      await db.audit_events.create([audited(res, "cohort.create", "cohorts", created._id)], {
+        session: tx,
+      });
+      return created;
+    });
     sendData(res, row);
   });
   router.patch("/cohorts/:id", authenticateCompany, permit("cohorts.manage"), async (req, res) => {
@@ -2533,29 +3328,38 @@ export function createAuthRouter(
       req.body,
     );
     const db = (await database()) as any;
-    // Only requested cohorts are editable; decisions are preserved history.
-    const current = await db.cohorts
-      .findOne({ _id: req.params.id, approval: "Requested", archived: false })
-      .lean();
-    if (!current) throw new HttpError("CONFLICT");
-    const merged = {
-      propertyId: p.propertyId ?? (current.propertyId ? String(current.propertyId) : undefined),
-      quoteId: p.quoteId ?? (current.quoteId ? String(current.quoteId) : undefined),
-    };
-    if ((p.checkIn ?? current.checkIn) >= (p.checkOut ?? current.checkOut))
-      throw new HttpError("INVALID_BODY");
-    await checkCohortRefs(db, merged);
-    const row = await db.cohorts
-      .findOneAndUpdate(
-        { _id: current._id, approval: "Requested", revision: current.revision },
-        { $set: p, $inc: { revision: 1 }, $currentDate: { updatedAt: true } },
-        { returnDocument: "after" },
-      )
-      .lean();
-    if (!row) throw new HttpError("CONFLICT");
-    await db.audit_events.create({
-      ...audited(res, "cohort.update", "cohorts", row._id),
-      change: { fields: Object.keys(p) },
+    const row = await db.connection.transaction(async (tx: ClientSession) => {
+      // Only requested cohorts are editable; decisions are preserved history.
+      const current = await db.cohorts
+        .findOne({ _id: req.params.id, approval: "Requested", archived: false })
+        .session(tx)
+        .lean();
+      if (!current) throw new HttpError("CONFLICT");
+      const merged = {
+        propertyId: p.propertyId ?? (current.propertyId ? String(current.propertyId) : undefined),
+        quoteId: p.quoteId ?? (current.quoteId ? String(current.quoteId) : undefined),
+      };
+      if ((p.checkIn ?? current.checkIn) >= (p.checkOut ?? current.checkOut))
+        throw new HttpError("INVALID_BODY");
+      await checkCohortRefs(db, merged, tx, res);
+      const updated = await db.cohorts
+        .findOneAndUpdate(
+          { _id: current._id, approval: "Requested", revision: current.revision },
+          { $set: p, $inc: { revision: 1 }, $currentDate: { updatedAt: true } },
+          { returnDocument: "after", session: tx },
+        )
+        .lean();
+      if (!updated) throw new HttpError("CONFLICT");
+      await db.audit_events.create(
+        [
+          {
+            ...audited(res, "cohort.update", "cohorts", updated._id),
+            change: { fields: Object.keys(p) },
+          },
+        ],
+        { session: tx },
+      );
+      return updated;
     });
     sendData(res, row);
   });
@@ -2573,7 +3377,7 @@ export function createAuthRouter(
   router.post(
     "/cohorts/:id/:decision",
     authenticateCompany,
-    permit("cohorts.manage"),
+    permit("cohorts.approve"),
     async (req, res) => {
       const decision = input(z.enum(["approve", "decline"]), req.params.decision);
       const db = (await database()) as any;
@@ -2937,7 +3741,7 @@ export function createAuthRouter(
    * The snapshot must carry exactly the approved rate combination the server prices for the
    * stay (coverage, precedence, validity, package eligibility and amounts), the rent line must
    * equal the priced rent, and discounts stay within the approved limit. Custom pricing needs
-   * an explicit reason and an approver holding quotes.manage; a client flag alone grants nothing.
+   * an explicit reason and an approver holding quotes.approve (Super Admin); a client flag alone grants nothing.
    */
   async function validateAppliedRates(
     db: any,
@@ -2960,7 +3764,7 @@ export function createAuthRouter(
     const supplied = snapshot.appliedRates.map(appliedKey).sort();
     if (expected.length !== supplied.length || expected.some((k, i) => k !== supplied[i]))
       throw new HttpError("INVALID_BODY");
-    if (snapshot.customApproved && !hasPermission(actor, "quotes.manage"))
+    if (snapshot.customApproved && !hasPermission(actor, "quotes.approve"))
       throw new HttpError("FORBIDDEN");
     const rent = snapshot.lines[0];
     if (!rent) throw new HttpError("INVALID_BODY");
@@ -3113,7 +3917,7 @@ export function createAuthRouter(
   router.post(
     "/quotes/:id/share",
     authenticateCompany,
-    permit("quotes.manage"),
+    permit("quotes.share"),
     async (req, res) => {
       const db = (await database()) as any;
       const row = await db.quotes

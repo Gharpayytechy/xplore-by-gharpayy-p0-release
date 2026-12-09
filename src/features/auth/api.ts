@@ -5,8 +5,9 @@ export function fields(event: FormEvent<HTMLFormElement>) {
 }
 
 export type Portal = "external" | "company";
-export type ManagedRole = "Property Owner" | "Operator" | "Manager" | "Reviewer";
-export const managedRoles: ManagedRole[] = ["Property Owner", "Operator", "Manager", "Reviewer"];
+/** Accounts the Super Admin creates and manages. */
+export type ManagedRole = "Property Owner" | "Staff";
+export const managedRoles: ManagedRole[] = ["Staff", "Property Owner"];
 
 export interface User {
   id: string;
@@ -19,12 +20,29 @@ export interface User {
   status: "Active" | "Inactive" | "Pending";
 }
 
+/** Roles offered by Company Sign In. The choice is only a claim the server checks. */
+export const companySignInRoles: User["role"][] = ["Super Admin", "Staff", "Property Owner"];
+/** Property Owners keep their External-portal sessions; only the sign-in page moved. */
+export const portalForRole = (role: User["role"]): Portal =>
+  role === "Customer" || role === "Property Owner" ? "external" : "company";
+/** Each role's workspace after sign-in. */
+export const workspaceFor = (role: User["role"]) =>
+  role === "Property Owner" ? "/owner" : role === "Customer" ? "/account" : "/admin";
+
 export const PermissionsContext = createContext<readonly string[]>([]);
 
 export interface Session {
   user: User;
   mustChangePassword: boolean;
   permissions: string[];
+}
+export interface PropertyPhoto {
+  origin?: "sourced" | "uploaded";
+  assetKey: string;
+  alt: string;
+  sourceUrl?: string;
+  matchedHeading?: string;
+  verifiedOn?: string;
 }
 export interface PublicProperty {
   publicId: string;
@@ -34,13 +52,15 @@ export interface PublicProperty {
   landmark?: string;
   roomOptions: string[];
   publishedFacts: string[];
-  photos: Array<{
-    assetKey: string;
-    alt: string;
-    sourceUrl: string;
-    matchedHeading: string;
-    verifiedOn: string;
-  }>;
+  photos: PropertyPhoto[];
+  monthlyTier?: string;
+  publishedStayMonths?: { min: number; max: number };
+  monthlyBand?: { minPaise: string; maxPaise: string };
+  amenityNotes?: string;
+  houseRules?: string;
+  policy?: string;
+  depositTerms?: string;
+  cancellationTerms?: string;
   sourceUrl?: string;
   retrievedOn?: string;
 }

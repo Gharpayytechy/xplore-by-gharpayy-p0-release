@@ -23,6 +23,11 @@ const records = blocks.map((match) => {
   const id = match[0];
   const body = match[1];
   const value = (key: string) => body.match(new RegExp(`${key}:\\s*"([^"]*)"`))?.[1];
+  const stringList = (key: string): string[] => {
+    const raw = body.match(new RegExp(`${key}:\\s*(\\[[^\\]]*\\])`))?.[1];
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  };
+  const monthlyBand = body.match(/monthlyBand:\s*\[(\d+),\s*(\d+)\]/);
   const images = [
     ...body.matchAll(
       /\{\s*url:[\s\S]*?sourceUrl:\s*"([^"]+)"[\s\S]*?matchedHeading:\s*"([^"]*)"[\s\S]*?verifiedAt:\s*"([^"]+)"/g,
@@ -41,14 +46,20 @@ const records = blocks.map((match) => {
     locality: value("locality") ?? "",
     sourceUrl: value("sourceUrl"),
     retrievedOn: value("retrievedAt"),
-    roomOptions: [],
-    publishedFacts: [],
+    monthlyTier: value("monthlyTier"),
+    ...(monthlyBand && {
+      monthlyBand: {
+        minPaise: BigInt(monthlyBand[1]!) * 100n,
+        maxPaise: BigInt(monthlyBand[2]!) * 100n,
+      },
+    }),
+    roomOptions: stringList("roomOptions"),
+    publishedFacts: stringList("publishedFacts"),
     photos: images,
     provenance: [
       { field: "catalogue", sourceUrl: value("sourceUrl"), checkedOn: value("retrievedAt") },
     ],
-    state: "Published",
-    publishedAt: new Date(),
+    state: "Draft",
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -71,12 +82,12 @@ try {
     for (const record of records)
       await models.properties.updateOne(
         { publicId: record.publicId },
-        { $set: record },
-        { upsert: true, session },
+        { $setOnInsert: record },
+        { upsert: true, session, timestamps: false },
       );
   });
   console.info(
-    `Imported ${records.length} verified properties and ${records.reduce((sum, record) => sum + record.photos.length, 0)} photographs.`,
+    `Checked ${records.length} sourced properties. Inserted only missing catalogue records.`,
   );
 } finally {
   await database.close();
