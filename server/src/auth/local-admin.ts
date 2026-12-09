@@ -9,7 +9,7 @@ import { assertProvisioningAuthorized } from "../database/model-registry.ts";
 import { loadSchemaManifest } from "../database/schema-manifest.ts";
 import { authModels, collections } from "./models.ts";
 import { authStorage, assertAuthStorage, isLocalAuthDatabase } from "./storage.ts";
-import { details, email, hashPassword, password } from "./security.ts";
+import { email, hashPassword, password, superAdminDetails } from "./security.ts";
 import { propertyStorage } from "../property/models.ts";
 import { allModels, extraStorage, legacyExtraStorage } from "../database/all-models.ts";
 
@@ -158,7 +158,11 @@ try {
     const passwordHash = await hashPassword(supplied.data);
     const payload =
       action === "bootstrap"
-        ? z.strictObject(details).safeParse({ email: accountEmail, displayName, mobile })
+        ? z.strictObject(superAdminDetails).safeParse({
+            email: accountEmail,
+            displayName,
+            ...(mobile !== undefined && { mobile }),
+          })
         : email.safeParse(accountEmail);
     if (!payload.success) throw new Error("Invalid account details.");
     stage = "account transaction";
@@ -172,7 +176,7 @@ try {
         const [created] = await models.users.create(
           [
             {
-              ...(payload.data as { email: string; displayName: string; mobile: string }),
+              ...(payload.data as { email: string; displayName: string; mobile?: string }),
               passwordHash,
               emailVerified: false,
               role: "Super Admin",

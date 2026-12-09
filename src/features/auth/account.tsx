@@ -276,7 +276,7 @@ function ExternalAccountView({ user }: { user: Session["user"] }) {
       <h1>Your account</h1>
       <p>{user.displayName}</p>
       <p>{user.email}</p>
-      <p>{user.mobile}</p>
+      {user.mobile && <p>{user.mobile}</p>}
       {user.role === "Property Owner" && (
         <section>
           <h2>Assigned properties</h2>

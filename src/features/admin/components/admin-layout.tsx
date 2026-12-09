@@ -7,9 +7,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Confirm } from "@/features/admin/components/admin-ui";
 import { emptyFilters } from "@/features/admin/domain/reporting";
-import { AdminProvider, useAdmin } from "@/features/admin/state/admin-state";
+import { useAdmin } from "@/features/admin/state/admin-state";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import {
   Activity,
@@ -19,17 +18,15 @@ import {
   Building2,
   CalendarDays,
   FileText,
-  FlaskConical,
   Inbox,
   KeyRound,
   ListChecks,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  RotateCcw,
   Search,
   Settings2,
-  Undo2,
+  ShieldCheck,
   Users,
   X,
 } from "lucide-react";
@@ -50,19 +47,13 @@ export const adminLinks = [
   { path: "/admin/settings", label: "Settings", icon: Settings2 },
 ] as const;
 
+/**
+ * Live operations shell. Every page under it reads and writes the server; there is no
+ * browser-local training workspace, undo or reset behind the console.
+ */
 export function AdminLayout() {
-  return (
-    <AdminProvider>
-      <AdminShell />
-    </AdminProvider>
-  );
-}
-
-function AdminShell() {
-  const { w, ready, error, notice, dispatch, undo, canUndo, reset, dismiss } = useAdmin();
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
-  const [confirm, setConfirm] = useState(false);
   const path = useRouterState({ select: (s) => s.location.pathname });
   const nav = (mini = false) => (
     <nav aria-label="Operations navigation">
@@ -92,11 +83,11 @@ function AdminShell() {
         {nav(collapsed)}
         {!collapsed && (
           <div className="ops-sidebar-note">
-            <FlaskConical />
+            <ShieldCheck />
             <span>
-              Isolated training records
+              Live records
               <br />
-              No authentication or live data
+              Server-authorized actions
             </span>
           </div>
         )}
@@ -126,25 +117,6 @@ function AdminShell() {
             <span>Operations console</span>
           </div>
           <div className="flex gap-2 items-center">
-            <Button
-              variant="outline"
-              size="icon"
-              title="Undo last change"
-              aria-label="Undo last change"
-              disabled={!canUndo}
-              onClick={undo}
-            >
-              <Undo2 />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              title="Reset workspace"
-              aria-label="Reset workspace"
-              onClick={() => setConfirm(true)}
-            >
-              <RotateCcw />
-            </Button>
             <Button asChild variant="outline" className="ops-customer-link">
               <Link to="/">
                 Customer site <ArrowUpRight />
@@ -152,58 +124,27 @@ function AdminShell() {
             </Button>
           </div>
         </header>
-        <div className="ops-training">
-          <FlaskConical size={15} />
-          <strong>Training workspace — local only</strong>
-          <span>No real PII · no server writes · no external sends</span>
-        </div>
         <main className="ops-main">
-          {(error || notice) && (
-            <div
-              className={error ? "ops-feedback error" : "ops-feedback"}
-              role={error ? "alert" : "status"}
-            >
-              <span>{error || notice}</span>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Dismiss notification"
-                onClick={dismiss}
-              >
-                <X />
-              </Button>
-            </div>
-          )}
-          {!ready ? <p role="status">Loading local training workspace…</p> : <Outlet />}
+          <Outlet />
         </main>
         <footer className="ops-footer">
-          <span>{w.audit.length} local audit events</span>
-          <span>Production access protection not implemented · publishing blocked</span>
+          <span>Changes are recorded in the server audit trail</span>
         </footer>
       </div>
       <Sheet open={drawer} onOpenChange={setDrawer}>
         <SheetContent side="left" className="ops-drawer">
           <SheetHeader>
             <SheetTitle>xplore operations</SheetTitle>
-            <SheetDescription>Training workspace — local only</SheetDescription>
+            <SheetDescription>Live operations console</SheetDescription>
           </SheetHeader>
           {nav()}
         </SheetContent>
       </Sheet>
-      <Confirm
-        open={confirm}
-        onClose={() => setConfirm(false)}
-        title="Reset training workspace?"
-        description="Remove all internal training records from this browser. Customer selections and the public catalogue are not changed."
-        onConfirm={() => {
-          reset();
-          setConfirm(false);
-        }}
-      />
     </div>
   );
 }
 
+/** Toolbar for the retained (unrouted) training pages that still read the local workspace. */
 export function Toolbar() {
   const { w, filters: f, setFilters } = useAdmin();
   return (

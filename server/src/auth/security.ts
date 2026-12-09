@@ -10,6 +10,8 @@ export const mobile = z
   .transform((value) => (/^\d{10}$/.test(value) ? "+91" + value : value))
   .pipe(z.string().regex(/^\+[1-9]\d{7,14}$/));
 export const details = { displayName: z.string().trim().min(1).max(100), email, mobile };
+/** Super Admin bootstrap: name and email required, mobile optional but E.164 when given. */
+export const superAdminDetails = { ...details, mobile: mobile.optional() };
 export const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 export const secret = () => randomBytes(32).toString("base64url");
 export const hashPassword = (value: string) =>
