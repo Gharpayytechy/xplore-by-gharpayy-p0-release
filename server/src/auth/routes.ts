@@ -17,8 +17,8 @@ import {
   type Permission,
 } from "./policy.ts";
 import { assertAuthStorage } from "./storage.ts";
-import { authModels, type Portal, type Purpose, type Session, type User } from "./models.ts";
-import { propertyModels } from "../property/models.ts";
+import { type Portal, type Purpose, type Session, type User } from "./models.ts";
+import { allModels } from "../database/all-models.ts";
 import {
   day,
   details,
@@ -63,6 +63,9 @@ const routePaths = [
   "/properties/:id",
   "/properties/:id/:action",
   "/units",
+  "/enquiries",
+  "/availability",
+  "/rate-rules",
 ];
 
 function input<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -139,10 +142,7 @@ export function createAuthRouter(
   );
   const attempts = new Map<string, { until: number; count: number }>();
   let dummyHash: Promise<string> | undefined;
-  const registries = new WeakMap<
-    Connection,
-    ReturnType<typeof authModels> & ReturnType<typeof propertyModels>
-  >();
+  const registries = new WeakMap<Connection, ReturnType<typeof allModels>>();
 
   async function database() {
     const connection = getConnection();
@@ -155,7 +155,7 @@ export function createAuthRouter(
     }
     let models = registries.get(connection);
     if (!models) {
-      models = { ...authModels(connection, manifest), ...propertyModels(connection, manifest) };
+      models = allModels(connection, manifest);
       registries.set(connection, models);
     }
     return { connection, ...models };
@@ -302,6 +302,7 @@ export function createAuthRouter(
     return current(await database(), filter);
   }
   const authenticatePortal = requireAuthentication(routePortal, resolve);
+  const authenticateExternal = requireAuthentication("External", resolve);
   const authenticateCompany = requireAuthentication("Company", resolve);
   async function auditDenial(res: Response, user: User, fields: string[]) {
     try {
@@ -1012,6 +1013,422 @@ export function createAuthRouter(
         .lean();
       if (!updated) throw new HttpError("NOT_FOUND");
       sendData(res, updated);
+    },
+  );
+
+  const enquiryBody = z
+    .strictObject({
+      kind: z.enum(["Stay", "VirtualTour", "InPersonTour", "Corporate", "Relocation", "Owner"]),
+      alias: z.string().trim().min(1).max(120),
+      channel: z.enum(["Staff", "Web"]),
+      consent: z.strictObject({
+        state: z.enum(["Unknown", "Recorded", "Declined"]),
+        recordedAt: z.coerce.date().optional(),
+        noticeVersion: z.string().max(40).optional(),
+      }),
+      contact: z
+        .strictObject({
+          name: z.string().max(120).optional(),
+          phoneE164: z.string().max(30).optional(),
+        })
+        .optional(),
+      preferences: z.record(z.string(), z.unknown()).optional(),
+      intakeKeyDigest: z.string().max(128).optional(),
+      intakePayloadDigest: z.string().max(128).optional(),
+    })
+    .superRefine((value, ctx) => {
+      if (
+        value.channel === "Web" &&
+        value.consent.state === "Recorded" &&
+        (!value.consent.recordedAt || !value.consent.noticeVersion)
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["consent"],
+          message: "Consent evidence is required.",
+        });
+    });
+  const listQuery = z.object({
+    page: z.coerce.number().int().min(1).max(1000).default(1),
+    stage: z.string().optional(),
+    search: z.string().max(80).optional(),
+  });
+
+  router.post("/enquiries", authenticateExternal, async (req, res) => {
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    const auth = authenticated(res);
+    if (!hasPermission(principal(auth), "enquiries.create")) throw new HttpError("FORBIDDEN");
+    const payload = input(enquiryBody, req.body);
+    const db = (await database()) as any;
+    const duplicate = payload.intakeKeyDigest
+      ? await db.enquiries.findOne({ intakeKeyDigest: payload.intakeKeyDigest })
+      : null;
+    if (duplicate) {
+      if (duplicate.intakePayloadDigest !== payload.intakePayloadDigest)
+        throw new HttpError("CONFLICT");
+      return sendData(res, duplicate);
+    }
+    const [created] = await db.enquiries.create([
+      {
+        ...payload,
+        customerUserId: auth.user._id,
+        consent: payload.consent,
+        stage: "New",
+        archived: false,
+      },
+    ]);
+    sendData(res, created);
+  });
+  router.get("/enquiries", authenticateExternal, async (req, res) => {
+    const auth = authenticated(res);
+    const actor = principal(auth);
+    if (!hasPermission(actor, "enquiries.view")) throw new HttpError("FORBIDDEN");
+    const query = input(listQuery, req.query);
+    const db = (await database()) as any;
+    const filter: any = { archived: false };
+    if (actor.role === "Customer") filter.customerUserId = auth.user._id;
+    if (query.stage) filter.stage = query.stage;
+    const rows = await db.enquiries
+      .find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((query.page - 1) * 25)
+      .limit(26)
+      .lean();
+    sendData(res, { enquiries: rows.slice(0, 25), hasMore: rows.length > 25 });
+  });
+  router.post(
+    "/availability",
+    authenticateCompany,
+    permit("availability.manage"),
+    async (req, res) => {
+      const payload = input(
+        z.strictObject({
+          unitId: idInput,
+          day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          state: z.enum(["Confirmed", "Unknown", "Blocked"]),
+          capacity: z.number().int().min(0),
+          reservedCount: z.number().int().min(0),
+          reason: z.string().max(500).optional(),
+        }),
+        req.body,
+      );
+      if (
+        payload.reservedCount > payload.capacity ||
+        (payload.state !== "Confirmed" && payload.reservedCount !== 0)
+      )
+        throw new HttpError("INVALID_BODY");
+      const db = (await database()) as any;
+      const [row] = await db.availability.findOneAndUpdate(
+        { unitId: payload.unitId, day: payload.day },
+        {
+          $set: payload,
+          $setOnInsert: { createdAt: new Date(), revision: 1 },
+          $currentDate: { updatedAt: true },
+        },
+        { upsert: true, returnDocument: "after" },
+      );
+      sendData(res, row);
+    },
+  );
+  router.post("/rate-rules", authenticateCompany, permit("rate_rules.manage"), async (req, res) => {
+    const payload = input(
+      z.strictObject({
+        unitId: idInput,
+        from: z.string(),
+        to: z.string(),
+        validUntil: z.string(),
+        kind: z.enum(["Base", "Weekday", "Weekend", "Seasonal"]),
+        nightlyPaise: z.coerce.bigint().nonnegative().optional(),
+        packages: z
+          .array(
+            z.strictObject({
+              nights: z.number().int(),
+              amountPaise: z.coerce.bigint().nonnegative(),
+            }),
+          )
+          .default([]),
+        depositPaise: z.coerce.bigint().nonnegative(),
+        maintenancePaise: z.coerce.bigint().nonnegative(),
+        foodPaise: z.coerce.bigint().nonnegative(),
+        feesPaise: z.coerce.bigint().nonnegative(),
+        maxDiscountPaise: z.coerce.bigint().nonnegative(),
+        source: z.string().max(200),
+      }),
+      req.body,
+    );
+    if (!(payload.from < payload.to && payload.to <= payload.validUntil))
+      throw new HttpError("INVALID_BODY");
+    const db = (await database()) as any;
+    const overlap = await db.rate_rules.findOne({
+      unitId: payload.unitId,
+      archived: false,
+      kind: payload.kind,
+      from: { $lt: payload.to },
+      to: { $gt: payload.from },
+    });
+    if (overlap) throw new HttpError("CONFLICT");
+    const [row] = await db.rate_rules.create([{ ...payload, archived: false, revision: 1 }]);
+    sendData(res, row);
+  });
+  const transition = z.enum([
+    "New",
+    "Qualified",
+    "Quote",
+    "Follow-up",
+    "Confirmed",
+    "Checked-in",
+    "Checked-out",
+    "Lost",
+  ]);
+  const transitionMap: Record<string, string[]> = {
+    New: ["Qualified", "Lost"],
+    Qualified: ["Quote", "Follow-up", "Lost"],
+    Quote: ["Follow-up", "Confirmed", "Lost"],
+    "Follow-up": ["Quote", "Confirmed", "Lost"],
+    Confirmed: ["Checked-in", "Lost"],
+    "Checked-in": ["Checked-out"],
+    "Checked-out": [],
+    Lost: [],
+  };
+  router.get("/staff/enquiries", authenticateCompany, async (req, res) => {
+    const auth = authenticated(res);
+    const actor = principal(auth);
+    if (!hasPermission(actor, "enquiries.view")) throw new HttpError("FORBIDDEN");
+    const query = input(
+      listQuery.extend({ assigneeId: idInput.optional(), kind: z.string().optional() }),
+      req.query,
+    );
+    const db = (await database()) as any;
+    const filter: any = {
+      archived: false,
+      ...(query.stage && { stage: query.stage }),
+      ...(query.assigneeId && { assigneeId: query.assigneeId }),
+      ...(query.kind && { kind: query.kind }),
+    };
+    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
+    const rows = await db.enquiries
+      .find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((query.page - 1) * 25)
+      .limit(26)
+      .lean();
+    if (actor.role === "Reviewer")
+      rows.forEach((row: any) => {
+        delete row.contact;
+        delete row.preferences;
+        delete row.customerUserId;
+      });
+    sendData(res, { enquiries: rows.slice(0, 25), hasMore: rows.length > 25 });
+  });
+  router.get("/staff/enquiries/:id", authenticateCompany, async (req, res) => {
+    const auth = authenticated(res);
+    const actor = principal(auth);
+    if (!hasPermission(actor, "enquiries.view")) throw new HttpError("FORBIDDEN");
+    const db = (await database()) as any;
+    const filter: any = { _id: req.params.id, archived: false };
+    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
+    const row = await db.enquiries.findOne(filter).lean();
+    if (!row) throw new HttpError("NOT_FOUND");
+    if (actor.role === "Reviewer") {
+      delete row.contact;
+      delete row.preferences;
+      delete row.customerUserId;
+    }
+    sendData(res, row);
+  });
+  router.patch("/staff/enquiries/:id", authenticateCompany, async (req, res) => {
+    const auth = authenticated(res);
+    const actor = principal(auth);
+    if (!hasPermission(actor, "enquiries.manage")) throw new HttpError("FORBIDDEN");
+    const changes = input(
+      z.strictObject({
+        alias: z.string().max(120).optional(),
+        assigneeId: idInput.nullable().optional(),
+        propertyId: idInput.nullable().optional(),
+        reason: z.string().max(500).optional(),
+      }),
+      req.body,
+    );
+    const db = (await database()) as any;
+    const filter: any = { _id: req.params.id, archived: false };
+    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
+    const row = await db.enquiries
+      .findOneAndUpdate(
+        filter,
+        { $set: changes, $inc: { revision: 1 }, $currentDate: { updatedAt: true } },
+        { returnDocument: "after" },
+      )
+      .lean();
+    if (!row) throw new HttpError("NOT_FOUND");
+    sendData(res, row);
+  });
+  router.post("/staff/enquiries/:id/transition", authenticateCompany, async (req, res) => {
+    const auth = authenticated(res);
+    const actor = principal(auth);
+    if (!hasPermission(actor, "enquiries.manage")) throw new HttpError("FORBIDDEN");
+    const payload = input(
+      z.strictObject({ stage: transition, reason: z.string().max(500).optional() }),
+      req.body,
+    );
+    const db = (await database()) as any;
+    const filter: any = { _id: req.params.id, archived: false };
+    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
+    const current = await db.enquiries.findOne(filter).lean();
+    if (!current || !transitionMap[current.stage]?.includes(payload.stage))
+      throw new HttpError("CONFLICT");
+    const row = await db.enquiries
+      .findOneAndUpdate(
+        filter,
+        { $set: payload, $inc: { revision: 1 }, $currentDate: { updatedAt: true } },
+        { returnDocument: "after" },
+      )
+      .lean();
+    sendData(res, row);
+  });
+  router.get(
+    "/availability",
+    authenticateCompany,
+    permit("availability.view"),
+    async (req, res) => {
+      const q = input(z.object({ unitId: idInput, from: z.string(), to: z.string() }), req.query);
+      if (q.from >= q.to) throw new HttpError("INVALID_BODY");
+      const db = (await database()) as any;
+      sendData(
+        res,
+        await db.availability
+          .find({ unitId: q.unitId, day: { $gte: q.from, $lt: q.to } })
+          .sort({ day: 1 })
+          .lean(),
+      );
+    },
+  );
+  router.post(
+    "/availability/range",
+    authenticateCompany,
+    permit("availability.manage"),
+    async (req, res) => {
+      const p = input(
+        z.strictObject({
+          unitId: idInput,
+          from: z.string(),
+          to: z.string(),
+          state: z.enum(["Confirmed", "Unknown", "Blocked"]),
+          capacity: z.number().int().min(0),
+          reason: z.string().max(500).optional(),
+        }),
+        req.body,
+      );
+      if (p.from >= p.to || (p.state !== "Confirmed" && p.capacity !== 0))
+        throw new HttpError("INVALID_BODY");
+      const db = (await database()) as any;
+      const rows: any[] = [];
+      for (
+        let d = new Date(`${p.from}T00:00:00Z`);
+        d < new Date(`${p.to}T00:00:00Z`);
+        d.setUTCDate(d.getUTCDate() + 1)
+      ) {
+        const dayValue = d.toISOString().slice(0, 10);
+        const existing = await db.availability.findOne({ unitId: p.unitId, day: dayValue });
+        if (existing?.reservedCount > p.capacity) throw new HttpError("CONFLICT");
+        rows.push(
+          await db.availability
+            .findOneAndUpdate(
+              { unitId: p.unitId, day: dayValue },
+              {
+                $set: {
+                  state: p.state,
+                  capacity: p.capacity,
+                  reservedCount: existing?.reservedCount ?? 0,
+                  reason: p.reason,
+                },
+                $setOnInsert: { createdAt: new Date(), revision: 1 },
+                $currentDate: { updatedAt: true },
+              },
+              { upsert: true, returnDocument: "after" },
+            )
+            .lean(),
+        );
+      }
+      sendData(res, rows);
+    },
+  );
+  router.get("/rate-rules", authenticateCompany, permit("rate_rules.view"), async (req, res) => {
+    const q = input(
+      z.object({
+        unitId: idInput.optional(),
+        kind: z.string().optional(),
+        page: z.coerce.number().int().min(1).default(1),
+      }),
+      req.query,
+    );
+    const db = (await database()) as any;
+    sendData(
+      res,
+      await db.rate_rules
+        .find({
+          archived: false,
+          ...(q.unitId && { unitId: q.unitId }),
+          ...(q.kind && { kind: q.kind }),
+        })
+        .sort({ from: 1 })
+        .skip((q.page - 1) * 25)
+        .limit(25)
+        .lean(),
+    );
+  });
+  router.post(
+    "/rate-rules/:id/approve",
+    authenticateCompany,
+    permit("rate_rules.manage"),
+    async (req, res) => {
+      const auth = authenticated(res);
+      const db = (await database()) as any;
+      const row = await db.rate_rules
+        .findOneAndUpdate(
+          { _id: req.params.id, archived: false, approvedAt: { $exists: false } },
+          {
+            $set: { approvedBy: auth.user._id, approvedAt: new Date() },
+            $inc: { revision: 1 },
+            $currentDate: { updatedAt: true },
+          },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!row) throw new HttpError("CONFLICT");
+      sendData(res, row);
+    },
+  );
+  router.get(
+    "/rate-rules/calculate",
+    authenticateCompany,
+    permit("rate_rules.view"),
+    async (req, res) => {
+      const q = input(
+        z.object({
+          unitId: idInput,
+          day: z.string(),
+          nights: z.coerce.number().int().min(1).max(28),
+        }),
+        req.query,
+      );
+      const db = (await database()) as any;
+      const rules = await db.rate_rules
+        .find({
+          unitId: q.unitId,
+          archived: false,
+          approvedAt: { $exists: true },
+          from: { $lte: q.day },
+          to: { $gt: q.day },
+        })
+        .lean();
+      if (!rules.length) throw new HttpError("NOT_FOUND");
+      const base = rules.find((r: any) => r.kind === "Base");
+      const selected = rules.find((r: any) => r.kind === "Seasonal") ?? base;
+      if (!selected) throw new HttpError("NOT_FOUND");
+      const amount =
+        selected.packages?.find((p: any) => p.nights === q.nights)?.amountPaise ??
+        selected.nightlyPaise * BigInt(q.nights);
+      sendData(res, { rateRuleId: selected._id, amountPaise: amount.toString(), nights: q.nights });
     },
   );
   return router;

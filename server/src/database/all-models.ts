@@ -4,6 +4,7 @@ import { expandFields, type SchemaManifest } from "./schema-manifest.ts";
 import { authModels } from "../auth/models.ts";
 import { propertyModels } from "../property/models.ts";
 import { persistentSchemaOptions } from "./schema-contract.ts";
+/* eslint-disable @typescript-eslint/no-explicit-any */
 
 const extraCollections = [
   "availability",
@@ -18,7 +19,10 @@ const extraCollections = [
   "counters",
   "settings",
 ] as const;
-const modelCache = new WeakMap<Connection, Record<string, unknown>>();
+export type AllModels = ReturnType<typeof authModels> &
+  ReturnType<typeof propertyModels> &
+  Record<string, any>;
+const modelCache = new WeakMap<Connection, AllModels>();
 const types = {
   "Schema.Types.ObjectId": Schema.Types.ObjectId,
   String,
@@ -123,7 +127,7 @@ function buildSchema(manifest: SchemaManifest, name: (typeof extraCollections)[n
   return schema;
 }
 
-export function allModels(connection: Connection, manifest: SchemaManifest) {
+export function allModels(connection: Connection, manifest: SchemaManifest): AllModels {
   const cached = modelCache.get(connection);
   if (cached) return cached;
   const registry = createModelRegistry(connection, manifest);
@@ -131,7 +135,7 @@ export function allModels(connection: Connection, manifest: SchemaManifest) {
   const extra = Object.fromEntries(
     extraCollections.map((name) => [name, registry.register(name, buildSchema(manifest, name))]),
   );
-  const models = { ...base, ...extra };
+  const models = { ...base, ...extra } as AllModels;
   modelCache.set(connection, models);
   return models;
 }
