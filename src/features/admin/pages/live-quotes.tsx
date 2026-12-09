@@ -50,6 +50,7 @@ import {
   PropertySelect,
   SearchSelect,
 } from "@/features/admin/live/ui";
+import { Choice } from "@/features/admin/live/choice";
 
 const blankLine = (index: number): OfferLine => ({
   lineId: `line-${index + 1}`,
@@ -502,7 +503,7 @@ export function LiveQuotesPage() {
                 />
               </Field>
               <Field label="Room or bed">
-                <select
+                <Choice
                   value={editor.unitId}
                   disabled={datesFixed}
                   onChange={(e) => {
@@ -526,7 +527,7 @@ export function LiveQuotesPage() {
                         {text(x["name"])} · {text(x["kind"])} · capacity {text(x["capacity"])}
                       </option>
                     ))}
-                </select>
+                </Choice>
               </Field>
               <Field label="Check-in">
                 <Input
@@ -593,7 +594,7 @@ export function LiveQuotesPage() {
             <h3>Pricing</h3>
             <FormGrid columns={3}>
               <Field label="Pricing basis">
-                <select
+                <Choice
                   value={editor.basis}
                   onChange={(e) =>
                     set({ basis: e.target.value as Basis, appliedRates: [], pricing: null })
@@ -602,7 +603,7 @@ export function LiveQuotesPage() {
                   <option>Nightly</option>
                   <option>Package</option>
                   {can("quotes.manage") && <option>Custom</option>}
-                </select>
+                </Choice>
               </Field>
               <div className="ops-field-action">
                 <Button type="button" variant="outline" onClick={() => void loadPricing()}>

@@ -41,6 +41,7 @@ import {
   Toolbar,
   UnitSelect,
 } from "@/features/admin/live/ui";
+import { Choice } from "@/features/admin/live/choice";
 
 const blankForm = (unitId = ""): RateForm => ({
   unitId,
@@ -316,13 +317,13 @@ export function LivePricingPage() {
               />
             </Field>
             <Field label="Basis">
-              <select
+              <Choice
                 value={calc.basis}
                 onChange={(e) => setCalc({ ...calc, basis: e.target.value })}
               >
                 <option>Nightly</option>
                 <option>Package</option>
-              </select>
+              </Choice>
             </Field>
           </FormGrid>
           <div className="ops-editor-footer">
@@ -386,7 +387,7 @@ export function LivePricingPage() {
                     {unitPicker(form.unitId, (v) => setForm({ ...form, unitId: v }))}
                   </Field>
                   <Field label="Kind">
-                    <select
+                    <Choice
                       value={form.kind}
                       onChange={(e) =>
                         setForm({
@@ -400,7 +401,7 @@ export function LivePricingPage() {
                       <option>Weekday</option>
                       <option>Weekend</option>
                       <option>Seasonal</option>
-                    </select>
+                    </Choice>
                   </Field>
                 </>
               )}
@@ -447,8 +448,8 @@ export function LivePricingPage() {
                   {form.packages.map((p, i) => (
                     <FormGrid columns={3} key={i}>
                       <Field label="Nights">
-                        <select
-                          value={p.nights}
+                        <Choice
+                          value={String(p.nights)}
                           onChange={(e) =>
                             setForm({
                               ...form,
@@ -463,7 +464,7 @@ export function LivePricingPage() {
                               {n}
                             </option>
                           ))}
-                        </select>
+                        </Choice>
                       </Field>
                       <Field label="Package amount (paise)">
                         <Input

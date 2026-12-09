@@ -28,6 +28,7 @@ import {
   Loading,
   Table,
 } from "@/features/admin/live/ui";
+import { Choice } from "@/features/admin/live/choice";
 
 type Pending = { kind: "cancel" | "extend"; booking: Row } | null;
 
@@ -262,7 +263,7 @@ export function LiveBookingsPage() {
         }
       >
         <Field label="Approved quotation">
-          <select value={quoteId} onChange={(e) => setQuoteId(e.target.value)}>
+          <Choice value={quoteId} onChange={(e) => setQuoteId(e.target.value)}>
             <option value="">Select an eligible quotation</option>
             {confirmable.map((q) => (
               <option key={q._id} value={q._id}>
@@ -270,7 +271,7 @@ export function LiveBookingsPage() {
                 {text(q["checkIn"])} → {text(q["checkOut"])}
               </option>
             ))}
-          </select>
+          </Choice>
         </Field>
         {!confirmable.length && (
           <p className="ops-note mt-3">
@@ -332,7 +333,7 @@ export function LiveBookingsPage() {
         {pending?.kind === "extend" && (
           <>
             <Field label="Extension quotation (starts at current checkout)">
-              <select
+              <Choice
                 value={extensionQuoteId}
                 onChange={(e) => {
                   setExtensionQuoteId(e.target.value);
@@ -348,7 +349,7 @@ export function LiveBookingsPage() {
                     {text(q["checkOut"])}
                   </option>
                 ))}
-              </select>
+              </Choice>
             </Field>
             {!candidates.length && (
               <p className="ops-note mt-3">

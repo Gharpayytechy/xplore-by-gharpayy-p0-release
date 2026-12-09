@@ -172,8 +172,17 @@ test(
         };
       }
       const login = async (email, password) =>
-        (await call("/auth/company/login", 200, { method: "POST", body: { email, password } }))
-          .cookie;
+        (
+          await call("/auth/company/login", 200, {
+            method: "POST",
+            body: {
+              email,
+              password,
+              role:
+                (await connection.db.collection("users").findOne({ email }))?.role ?? "Customer",
+            },
+          })
+        ).cookie;
       const admin = await login(adminEmail, adminPassword);
       const as = (cookie) => ({
         get: (p, s = 200) => call(p, s, { cookie }).then((r) => r.data),
@@ -184,21 +193,18 @@ test(
       });
       const A = as(admin);
       async function staff(role, email) {
+        const initial = secret();
         const created = await A.post("/staff/users", {
           email,
           displayName: `Synthetic ${role}`,
           mobile:
             role === "Manager" ? "9000000003" : role === "Operator" ? "9000000004" : "9000000005",
           role,
+          password: initial,
+          confirmPassword: initial,
         });
-        const temporary = await login(email, created.temporaryPassword);
-        const permanent = secret();
-        const changed = await call("/auth/company/password", 200, {
-          method: "POST",
-          cookie: temporary,
-          body: { password: permanent, confirmPassword: permanent },
-        });
-        return as(changed.cookie);
+        assert.equal(created.temporaryPassword, undefined);
+        return as(await login(email, initial));
       }
       const manager = await staff("Manager", "manager@example.test");
       const operator = await staff("Operator", "operator@example.test");
@@ -1092,7 +1098,11 @@ test(
         cookie ??= r.headers.get("set-cookie")?.split(";")[0];
         return text ? JSON.parse(text).data : undefined;
       }
-      await call("/auth/company/login", 200, "POST", { email: "admin@example.test", password });
+      await call("/auth/company/login", 200, "POST", {
+        email: "admin@example.test",
+        password,
+        role: "Super Admin",
+      });
       const property = await call("/properties", 200, "POST", {
         publicId: "p",
         name: "P",

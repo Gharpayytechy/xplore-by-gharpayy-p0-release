@@ -21,6 +21,7 @@ import {
   Table,
   Toolbar,
 } from "@/features/admin/live/ui";
+import { Choice } from "@/features/admin/live/choice";
 
 type Property = {
   _id: string;
@@ -168,12 +169,12 @@ export function LivePropertiesPage() {
         <SearchBox value={query} onChange={setQuery} placeholder="Search by name or public ID" />
         <label>
           State
-          <select value={state} onChange={(e) => setState(e.target.value as StateFilter)}>
+          <Choice value={state} onChange={(e) => setState(e.target.value as StateFilter)}>
             <option value="">All states</option>
             {states.map((s) => (
               <option key={s}>{s}</option>
             ))}
-          </select>
+          </Choice>
         </label>
       </Toolbar>
       <Feedback error={error} notice={notice} onDismiss={() => (setError(""), setNotice(""))} />

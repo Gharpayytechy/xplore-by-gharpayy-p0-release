@@ -21,6 +21,7 @@ import {
   Section,
   UnitSelect,
 } from "@/features/admin/live/ui";
+import { Choice } from "@/features/admin/live/choice";
 
 const states = ["Confirmed", "Unknown", "Blocked"] as const;
 
@@ -160,14 +161,14 @@ export function LiveAvailabilityPage() {
         {edit && (
           <FormGrid>
             <Field label="State">
-              <select
+              <Choice
                 value={edit.state}
                 onChange={(e) => setEdit({ ...edit, state: e.target.value })}
               >
                 {states.map((s) => (
                   <option key={s}>{s}</option>
                 ))}
-              </select>
+              </Choice>
             </Field>
             <Field label="Capacity">
               <Input

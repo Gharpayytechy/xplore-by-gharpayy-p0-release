@@ -13,7 +13,19 @@ The starting evidence is the database requirements and existing business functio
 | External login UI | Customer, Property Owner | `users` and `sessions` |
 | Company login UI | Super Admin, Operator, Manager, Reviewer | `users` and `sessions` |
 
-The two login UIs use separate backend portal checks and one identity store. Super Admin creates and manages Property Owner, Operator, Manager and Reviewer accounts, assigns their permitted roles, issues temporary passwords, resets passwords and activates or deactivates accounts. This authority does not imply a finance, publication or customer account permission. Store only encoded password hashes. The first-login flow consumes a single-use temporary credential within 24 hours and grants a 10-minute password-change session. A permanent password is required before ordinary access. External sessions have a maximum of seven days and company sessions a maximum of 24 hours.
+The two login UIs use separate backend portal checks and one identity store. Company Sign In at `/admin/login` also signs in Property Owners: they choose "Sign in as", and the server checks that claim against the stored role. Their sessions stay on the External portal, and they land in the restricted `/owner` workspace. Super Admin creates and manages Property Owner, Operator, Manager and Reviewer accounts, assigns their permitted roles, sets their passwords, and activates or deactivates accounts. This authority does not imply a finance, publication or customer account permission. Store only encoded password hashes. External sessions have a maximum of seven days and company sessions a maximum of 24 hours.
+
+### Credential policy for managed accounts
+
+| Action | Who | Effect |
+| --- | --- | --- |
+| Create account | Super Admin (`accounts.create`) | Super Admin enters the initial password and its confirmation, minimum 12 characters. The account is stored with a hashed Permanent credential and has no first-login change. No temporary password is generated or returned. |
+| Set new password | Super Admin (`accounts.reset`) | Super Admin enters and confirms a replacement password. It replaces any Permanent or legacy Temporary credential, is stored as Permanent, revokes all of the user's sessions and is audited as `account.reset`. |
+| Change own password | Super Admin only (`credentials.change`) | Requires the current password and revokes the user's other sessions. Property Owner, Manager, Operator and Reviewer do not hold `credentials.change`: the API returns 403 and the UI hides the form. Customer behaviour is unchanged. |
+
+Plaintext passwords are never logged, audited or returned by the API. Login rate limiting applies to sign-in and password changes.
+
+**Legacy temporary credentials.** No new temporary credentials are issued. A previously issued temporary credential is never changed silently. Until it expires (24 hours), it still opens the original single-use, 10-minute first-login change session. After it expires, or if it was consumed without being changed, only a Super Admin Set New Password restores access. The `credentialState` values and `temporaryPasswordExpiresAt` stay in the schema for these records. The manifest's `superAdminAccountActions` still lists `issueTemporaryPassword`. That list is part of the canonical manifest, so renaming the entry is left for schema-governance approval.
 
 Property Owner access must resolve a matching active `property_ownerships` grant. A completed checklist alone does not grant access. Customer private data requires a verified account link and approved projection. Local Customer registration and the two portal routes are implemented. Property Owner grants and live business permissions are pending.
 
@@ -33,7 +45,7 @@ Property Owner access must resolve a matching active `property_ownerships` grant
 | identity | Approve production email verification and identity operations. |
 | registration | Approve recovery, profile persistence beyond identity, historical enquiry linking and private customer access. |
 | permissions | Approve the complete six-role permission matrix, staff scopes, grant authority and financial separation of duties. |
-| credentials | Approve production temporary-password delivery, MFA and CSRF deployment policy. |
+| credentials | Approve the secure channel for passing Super Admin-set passwords to account holders, MFA and CSRF deployment policy, and retiring the legacy `issueTemporaryPassword` manifest action. |
 | portals | Approve production origin and cookie topology. |
 | ownership | Approve co-owners, grant/revoke authority, readiness prerequisites and what owners may see or edit. |
 | publication | Approve catalogue publishing authority, provenance review and transition from static sourced data. |

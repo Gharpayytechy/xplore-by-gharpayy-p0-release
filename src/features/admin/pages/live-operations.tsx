@@ -32,6 +32,7 @@ import {
   Table,
   Toolbar,
 } from "@/features/admin/live/ui";
+import { Choice } from "@/features/admin/live/choice";
 
 type Kind = "ownerships" | "units" | "enquiries";
 
@@ -187,12 +188,12 @@ function EnquiriesPage() {
         />
         <label>
           Stage
-          <select value={stage} onChange={(e) => setStage(e.target.value)}>
+          <Choice value={stage} onChange={(e) => setStage(e.target.value)}>
             <option value="">All stages</option>
             {stages.map((s) => (
               <option key={s}>{s}</option>
             ))}
-          </select>
+          </Choice>
         </label>
       </Toolbar>
       <Feedback
@@ -308,7 +309,7 @@ function EnquiriesPage() {
                   label="Assignee"
                 />
               ) : (
-                <select
+                <Choice
                   value={form.assigneeId}
                   onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}
                 >
@@ -321,7 +322,7 @@ function EnquiriesPage() {
                   {form.assigneeId && !assignees.some((a) => a.id === form.assigneeId) && (
                     <option value={form.assigneeId}>Current assignee</option>
                   )}
-                </select>
+                </Choice>
               )}
             </Field>
             <Field label="Property" wide>
@@ -540,7 +541,7 @@ function UnitsPage() {
               />
             </Field>
             <Field label="Kind">
-              <select
+              <Choice
                 value={form.kind}
                 onChange={(e) =>
                   setForm({
@@ -552,7 +553,7 @@ function UnitsPage() {
               >
                 <option>Room</option>
                 <option>Bed</option>
-              </select>
+              </Choice>
             </Field>
             <Field
               label="Capacity"

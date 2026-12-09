@@ -1,7 +1,9 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { PasswordInput } from "@/components/ui/password-input";
+import { Choice } from "@/features/admin/live/choice";
 import {
   ApiError,
   api,
@@ -10,7 +12,11 @@ import {
   PermissionsContext,
   safeReturnUrl,
   type Portal,
+  companySignInRoles,
+  portalForRole,
   type Session,
+  type User,
+  workspaceFor,
 } from "./api";
 
 function message(error: unknown) {
@@ -22,27 +28,57 @@ function message(error: unknown) {
 export function AuthForm({ portal, register = false }: { portal: Portal; register?: boolean }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [role, setRole] = useState("");
+  // Bumped on every role switch: remounts the credential fields, which discards typed or
+  // autofilled email and password and returns the password toggle to hidden.
+  const [credentials, setCredentials] = useState(0);
   const title = register
     ? "Create your customer account"
     : portal === "company"
       ? "Company sign in"
       : "Sign in to Xplore";
-  const next = portal === "company" ? "/admin" : "/account";
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = fields(event);
+    // Company Sign In requires a role; Customer sign-in always claims Customer.
+    const claimed = (portal === "company" ? role : "Customer") as User["role"];
+    if (!register && !claimed) return setError("Select the role you are signing in as.");
     setBusy(true);
     setError("");
     try {
-      await api(register ? "/auth/register" : `/auth/${portal}/login`, "POST", values);
+      if (register) {
+        await api("/auth/register", "POST", values);
+      } else {
+        await api(`/auth/${portalForRole(claimed)}/login`, "POST", {
+          email: values["email"],
+          password: values["password"],
+          role: claimed,
+        });
+      }
       const returnTo = safeReturnUrl(new URLSearchParams(window.location.search).get("returnTo"));
       if (register) {
         window.location.assign(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+      } else if (portal === "company") {
+        // Staff may return to the console page they came from; owners go to their workspace.
+        const workspace = workspaceFor(claimed);
+        window.location.assign(
+          workspace === "/admin" && returnTo.startsWith("/admin") && returnTo !== "/admin/login"
+            ? returnTo
+            : workspace,
+        );
       } else {
-        window.location.assign(returnTo === "/account" && portal === "company" ? next : returnTo);
+        window.location.assign(returnTo);
       }
     } catch (error) {
-      setError(message(error));
+      // A rejected sign-in never says which part was wrong (the server answers identically);
+      // other failures such as rate limiting keep their own message.
+      setError(
+        !register && error instanceof ApiError && error.status === 401
+          ? portal === "company"
+            ? "Invalid email, password or selected role."
+            : "Invalid email or password."
+          : message(error),
+      );
     } finally {
       setBusy(false);
     }
@@ -74,27 +110,50 @@ export function AuthForm({ portal, register = false }: { portal: Portal; registe
             </label>
           </>
         )}
-        <label className="field-label">
-          Email
-          <Input name="email" type="email" autoComplete="username" maxLength={254} required />
-        </label>
-        <label className="field-label">
-          Password
-          <Input
-            name="password"
-            type="password"
-            autoComplete={register ? "new-password" : "current-password"}
-            minLength={register ? 12 : undefined}
-            maxLength={128}
-            required
-          />
-        </label>
+        {portal === "company" && (
+          <label className="field-label">
+            Sign in as
+            <Choice
+              value={role}
+              // Only local state changes here: switching roles never sends a request.
+              onChange={(e) => {
+                if (e.target.value === role) return;
+                setRole(e.target.value);
+                setError("");
+                setCredentials((n) => n + 1);
+              }}
+              disabled={busy}
+              placeholder="Select your role"
+              required
+              aria-invalid={Boolean(error) && !role}
+            >
+              {companySignInRoles.map((r) => (
+                <option key={r}>{r}</option>
+              ))}
+            </Choice>
+          </label>
+        )}
+        <Fragment key={credentials}>
+          <label className="field-label">
+            Email
+            <Input name="email" type="email" autoComplete="username" maxLength={254} required />
+          </label>
+          <label className="field-label">
+            Password
+            <PasswordInput
+              name="password"
+              autoComplete={register ? "new-password" : "current-password"}
+              minLength={register ? 12 : undefined}
+              maxLength={128}
+              required
+            />
+          </label>
+        </Fragment>
         {register && (
           <label className="field-label">
             Confirm password
-            <Input
+            <PasswordInput
               name="confirmPassword"
-              type="password"
               autoComplete="new-password"
               minLength={12}
               maxLength={128}
@@ -125,7 +184,19 @@ export function AuthForm({ portal, register = false }: { portal: Portal; registe
   );
 }
 
-export function PasswordForm({ portal, required }: { portal: Portal; required: boolean }) {
+export function PasswordForm({
+  portal,
+  required,
+  username,
+  heading = true,
+}: {
+  portal: Portal;
+  required: boolean;
+  /** The signed-in account's email, so password managers update the right saved login. */
+  username: string;
+  /** Hide the form's own heading when the page supplies one. */
+  heading?: boolean | undefined;
+}) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -144,18 +215,26 @@ export function PasswordForm({ portal, required }: { portal: Portal; required: b
   }
   return (
     <form className="framed-tool profile-form" onSubmit={submit}>
-      <h2>{required ? "Set your permanent password" : "Change password"}</h2>
+      {heading && <h2>{required ? "Set your permanent password" : "Change password"}</h2>}
+      <input
+        className="password-username"
+        type="email"
+        autoComplete="username"
+        value={username}
+        readOnly
+        tabIndex={-1}
+        aria-hidden
+      />
       {!required && (
         <label className="field-label">
           Current password
-          <Input name="currentPassword" type="password" autoComplete="current-password" required />
+          <PasswordInput name="currentPassword" autoComplete="current-password" required />
         </label>
       )}
       <label className="field-label">
         New password
-        <Input
+        <PasswordInput
           name="password"
-          type="password"
           autoComplete="new-password"
           minLength={12}
           maxLength={128}
@@ -164,9 +243,8 @@ export function PasswordForm({ portal, required }: { portal: Portal; required: b
       </label>
       <label className="field-label">
         Confirm new password
-        <Input
+        <PasswordInput
           name="confirmPassword"
-          type="password"
           autoComplete="new-password"
           minLength={12}
           maxLength={128}
@@ -185,7 +263,7 @@ export function PasswordForm({ portal, required }: { portal: Portal; required: b
   );
 }
 
-export function Logout({ portal }: { portal: Portal }) {
+export function Logout({ portal, to }: { portal: Portal; to?: string | undefined }) {
   const [error, setError] = useState("");
   return (
     <>
@@ -194,7 +272,7 @@ export function Logout({ portal }: { portal: Portal }) {
         onClick={() => {
           void api(`/auth/${portal}/logout`, "POST")
             .then(() => {
-              window.location.assign(portal === "company" ? "/admin/login" : "/login");
+              window.location.assign(to ?? (portal === "company" ? "/admin/login" : "/login"));
             })
             .catch((error: unknown) => setError(message(error)));
         }}
@@ -208,11 +286,15 @@ export function Logout({ portal }: { portal: Portal }) {
 
 export function AccountGate({
   portal,
+  signIn,
   children,
 }: {
   portal: Portal;
+  /** Where to sign in again; defaults to the portal's own page. */
+  signIn?: string | undefined;
   children: (session: Session) => ReactNode;
 }) {
+  const signInPath = signIn ?? (portal === "company" ? "/admin/login" : "/login");
   const [session, setSession] = useState<Session>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -233,15 +315,15 @@ export function AccountGate({
     return (
       <main className="page-width account-page">
         <p role="alert">{error}</p>
-        <Link to={portal === "company" ? "/admin/login" : "/login"}>Sign in</Link>
+        <a href={signInPath}>Sign in</a>
       </main>
     );
   if (!session) return <p role="status">Checking session…</p>;
   if (session.mustChangePassword)
     return (
       <main className="page-width account-page">
-        <PasswordForm key={portal} portal={portal} required />
-        <Logout portal={portal} />
+        <PasswordForm key={portal} portal={portal} required username={session.user.email} />
+        <Logout portal={portal} to={signInPath} />
       </main>
     );
   return (
@@ -258,6 +340,9 @@ export function ExternalAccount() {
 }
 
 function ExternalAccountView({ user }: { user: Session["user"] }) {
+  useEffect(() => {
+    if (user.role === "Property Owner") window.location.replace("/owner");
+  }, [user.role]);
   const [properties, setProperties] = useState<
     Array<{ publicId: string; name: string; locality: string }>
   >([]);

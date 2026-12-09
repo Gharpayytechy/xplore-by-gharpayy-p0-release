@@ -58,6 +58,7 @@ import {
   Toolbar,
   SearchSelect,
 } from "@/features/admin/live/ui";
+import { Choice } from "@/features/admin/live/choice";
 
 type Kind = "tasks" | "cohorts" | "settings" | "summary" | "reports";
 
@@ -362,7 +363,7 @@ function TasksPage() {
                   label="Assignee"
                 />
               ) : (
-                <select
+                <Choice
                   value={form.assigneeId}
                   onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}
                 >
@@ -372,7 +373,7 @@ function TasksPage() {
                       {a.displayName}
                     </option>
                   ))}
-                </select>
+                </Choice>
               )}
             </Field>
             <Field label="Due on">
@@ -383,7 +384,7 @@ function TasksPage() {
               />
             </Field>
             <Field label="Priority">
-              <select
+              <Choice
                 value={form.priority}
                 onChange={(e) =>
                   setForm({ ...form, priority: e.target.value as TaskForm["priority"] })
@@ -392,7 +393,7 @@ function TasksPage() {
                 <option>High</option>
                 <option>Normal</option>
                 <option>Low</option>
-              </select>
+              </Choice>
             </Field>
             <Field label="Linked enquiry (optional)">
               {can("enquiries.view") ? (
@@ -637,7 +638,7 @@ function CohortsPage() {
                 />
               </Field>
               <Field label="Approved quotation (required for approval)">
-                <select
+                <Choice
                   value={form.quoteId}
                   onChange={(e) => setForm({ ...form, quoteId: e.target.value })}
                 >
@@ -648,7 +649,7 @@ function CohortsPage() {
                       {text(q["checkOut"])}
                     </option>
                   ))}
-                </select>
+                </Choice>
               </Field>
             </FormGrid>
             <FormGrid columns={4}>
@@ -675,7 +676,7 @@ function CohortsPage() {
                 />
               </Field>
               <Field label="Funding">
-                <select
+                <Choice
                   value={form.funding}
                   onChange={(e) =>
                     setForm({ ...form, funding: e.target.value as CohortForm["funding"] })
@@ -684,7 +685,7 @@ function CohortsPage() {
                   {fundings.map((f) => (
                     <option key={f}>{f}</option>
                   ))}
-                </select>
+                </Choice>
               </Field>
               <Field label="Allowance (paise)">
                 <Input
@@ -932,13 +933,13 @@ function ReportsPage() {
       <Toolbar>
         <label>
           Report
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+          <Choice value={kind} onChange={(e) => setKind(e.target.value)}>
             {reportKinds.map((v) => (
               <option key={v} value={v}>
                 {human(v)}
               </option>
             ))}
-          </select>
+          </Choice>
         </label>
         <label>
           From

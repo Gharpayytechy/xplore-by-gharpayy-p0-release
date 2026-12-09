@@ -33,6 +33,7 @@ import {
   Section,
   Table,
 } from "@/features/admin/live/ui";
+import { Choice } from "@/features/admin/live/choice";
 
 interface DocumentForm {
   mode: "create" | "edit";
@@ -425,7 +426,7 @@ export function LiveInvoicesPage() {
             {doc.mode === "create" ? (
               <FormGrid columns={3}>
                 <Field label="Document kind">
-                  <select
+                  <Choice
                     value={doc.kind}
                     onChange={(e) =>
                       setDoc({
@@ -437,10 +438,10 @@ export function LiveInvoicesPage() {
                   >
                     <option>Invoice</option>
                     <option>Pro forma</option>
-                  </select>
+                  </Choice>
                 </Field>
                 <Field label="Approved quotation">
-                  <select
+                  <Choice
                     value={doc.quoteId}
                     onChange={(e) => setDoc({ ...doc, quoteId: e.target.value, bookingId: "" })}
                   >
@@ -451,7 +452,7 @@ export function LiveInvoicesPage() {
                         {text(q["checkOut"])} · {total(q)}
                       </option>
                     ))}
-                  </select>
+                  </Choice>
                 </Field>
                 <Field
                   label={`Reservation ${doc.kind === "Invoice" ? "(required)" : "(optional)"}`}
@@ -461,7 +462,7 @@ export function LiveInvoicesPage() {
                       : undefined
                   }
                 >
-                  <select
+                  <Choice
                     value={doc.bookingId}
                     onChange={(e) => setDoc({ ...doc, bookingId: e.target.value })}
                   >
@@ -473,7 +474,7 @@ export function LiveInvoicesPage() {
                         {text(b["status"])} · {text(b["checkIn"])} → {text(b["checkOut"])}
                       </option>
                     ))}
-                  </select>
+                  </Choice>
                 </Field>
               </FormGrid>
             ) : (
@@ -572,7 +573,7 @@ export function LiveInvoicesPage() {
           <>
             <FormGrid>
               <Field label="Issued invoice">
-                <select
+                <Choice
                   value={payment.invoiceId}
                   onChange={(e) => void selectPaymentInvoice(e.target.value)}
                 >
@@ -582,10 +583,10 @@ export function LiveInvoicesPage() {
                       {text(r["number"])} · {total(r)}
                     </option>
                   ))}
-                </select>
+                </Choice>
               </Field>
               <Field label="Entry kind">
-                <select
+                <Choice
                   value={payment.kind}
                   onChange={(e) =>
                     setPayment({
@@ -601,7 +602,7 @@ export function LiveInvoicesPage() {
                   <option>Collection</option>
                   <option>Refund</option>
                   <option>Credit</option>
-                </select>
+                </Choice>
               </Field>
             </FormGrid>
             {paymentDetail && (
@@ -626,7 +627,7 @@ export function LiveInvoicesPage() {
                     : undefined
                 }
               >
-                <select
+                <Choice
                   value={payment.originalPaymentId}
                   onChange={(e) => setPayment({ ...payment, originalPaymentId: e.target.value })}
                 >
@@ -638,7 +639,7 @@ export function LiveInvoicesPage() {
                       {inr(s["refundableDepositPaise"])}
                     </option>
                   ))}
-                </select>
+                </Choice>
               </Field>
             )}
             <h3>Amounts (paise)</h3>
@@ -670,14 +671,14 @@ export function LiveInvoicesPage() {
               {payment.kind !== "Credit" && (
                 <>
                   <Field label="Method">
-                    <select
+                    <Choice
                       value={payment.method}
                       onChange={(e) => setPayment({ ...payment, method: e.target.value })}
                     >
                       <option>Bank record</option>
                       <option>Cash record</option>
                       <option>Other record</option>
-                    </select>
+                    </Choice>
                   </Field>
                   <Field label="Payment reference">
                     <Input

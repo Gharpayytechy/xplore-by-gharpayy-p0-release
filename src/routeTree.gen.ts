@@ -15,6 +15,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CompaniesRouteImport } from './routes/companies'
 import { Route as ExploreRouteImport } from './routes/explore'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as OwnerRouteImport } from './routes/owner'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as RelocateRouteImport } from './routes/relocate'
 import { Route as StayRequestRouteImport } from './routes/stay-request'
@@ -75,6 +76,11 @@ const ExploreRoute = ExploreRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OwnerRoute = OwnerRouteImport.update({
+  id: '/owner',
+  path: '/owner',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RegisterRoute = RegisterRouteImport.update({
@@ -240,6 +246,7 @@ export interface FileRoutesByFullPath {
   '/companies': typeof CompaniesRoute
   '/explore': typeof ExploreRouteWithChildren
   '/login': typeof LoginRoute
+  '/owner': typeof OwnerRoute
   '/register': typeof RegisterRoute
   '/relocate': typeof RelocateRoute
   '/stay-request': typeof StayRequestRoute
@@ -277,6 +284,7 @@ export interface FileRoutesByTo {
   '/account': typeof AccountRoute
   '/companies': typeof CompaniesRoute
   '/login': typeof LoginRoute
+  '/owner': typeof OwnerRoute
   '/register': typeof RegisterRoute
   '/relocate': typeof RelocateRoute
   '/stay-request': typeof StayRequestRoute
@@ -317,6 +325,7 @@ export interface FileRoutesById {
   '/companies': typeof CompaniesRoute
   '/explore': typeof ExploreRouteWithChildren
   '/login': typeof LoginRoute
+  '/owner': typeof OwnerRoute
   '/register': typeof RegisterRoute
   '/relocate': typeof RelocateRoute
   '/stay-request': typeof StayRequestRoute
@@ -358,6 +367,7 @@ export interface FileRouteTypes {
     | '/companies'
     | '/explore'
     | '/login'
+    | '/owner'
     | '/register'
     | '/relocate'
     | '/stay-request'
@@ -395,6 +405,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/companies'
     | '/login'
+    | '/owner'
     | '/register'
     | '/relocate'
     | '/stay-request'
@@ -434,6 +445,7 @@ export interface FileRouteTypes {
     | '/companies'
     | '/explore'
     | '/login'
+    | '/owner'
     | '/register'
     | '/relocate'
     | '/stay-request'
@@ -474,6 +486,7 @@ export interface RootRouteChildren {
   CompaniesRoute: typeof CompaniesRoute
   ExploreRoute: typeof ExploreRouteWithChildren
   LoginRoute: typeof LoginRoute
+  OwnerRoute: typeof OwnerRoute
   RegisterRoute: typeof RegisterRoute
   RelocateRoute: typeof RelocateRoute
   StayRequestRoute: typeof StayRequestRoute
@@ -527,6 +540,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/owner': {
+      id: '/owner'
+      path: '/owner'
+      fullPath: '/owner'
+      preLoaderRoute: typeof OwnerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/register': {
@@ -817,6 +837,7 @@ const rootRouteChildren: RootRouteChildren = {
   CompaniesRoute: CompaniesRoute,
   ExploreRoute: ExploreRouteWithChildren,
   LoginRoute: LoginRoute,
+  OwnerRoute: OwnerRoute,
   RegisterRoute: RegisterRoute,
   RelocateRoute: RelocateRoute,
   StayRequestRoute: StayRequestRoute,

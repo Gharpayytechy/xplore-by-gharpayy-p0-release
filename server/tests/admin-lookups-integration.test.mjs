@@ -100,8 +100,17 @@ test(
         };
       }
       const login = async (email, password) =>
-        (await call("/auth/company/login", 200, { method: "POST", body: { email, password } }))
-          .cookie;
+        (
+          await call("/auth/company/login", 200, {
+            method: "POST",
+            body: {
+              email,
+              password,
+              role:
+                (await connection.db.collection("users").findOne({ email }))?.role ?? "Customer",
+            },
+          })
+        ).cookie;
       const admin = await login(adminEmail, adminPassword);
       const as = (cookie) => ({
         get: (p, s = 200) => call(p, s, { cookie }).then((r) => r.data),
@@ -112,21 +121,17 @@ test(
       });
       const A = as(admin);
       async function staff(role, email) {
+        const initial = secret();
         const created = await A.post("/staff/users", {
           email,
           displayName: `Synthetic ${role}`,
           mobile:
             role === "Manager" ? "9000000003" : role === "Operator" ? "9000000004" : "9000000005",
           role,
+          password: initial,
+          confirmPassword: initial,
         });
-        const temporary = await login(email, created.temporaryPassword);
-        const permanent = secret();
-        const changed = await call("/auth/company/password", 200, {
-          method: "POST",
-          cookie: temporary,
-          body: { password: permanent, confirmPassword: permanent },
-        });
-        return Object.assign(as(changed.cookie), { id: created.user.id });
+        return Object.assign(as(await login(email, initial)), { id: created.user.id });
       }
 
       const manager = await staff("Manager", "manager@example.test");
@@ -193,6 +198,8 @@ test(
             email,
             displayName: `Owner ${email}`,
             mobile,
+            password: "Synthetic-owner-password",
+            confirmPassword: "Synthetic-owner-password",
             role: "Property Owner",
           })
         ).user;

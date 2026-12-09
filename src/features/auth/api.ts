@@ -19,6 +19,21 @@ export interface User {
   status: "Active" | "Inactive" | "Pending";
 }
 
+/** Roles offered by Company Sign In. The choice is only a claim the server checks. */
+export const companySignInRoles: User["role"][] = [
+  "Super Admin",
+  "Property Owner",
+  "Manager",
+  "Operator",
+  "Reviewer",
+];
+/** Property Owners keep their External-portal sessions; only the sign-in page moved. */
+export const portalForRole = (role: User["role"]): Portal =>
+  role === "Customer" || role === "Property Owner" ? "external" : "company";
+/** Each role's workspace after sign-in. */
+export const workspaceFor = (role: User["role"]) =>
+  role === "Property Owner" ? "/owner" : role === "Customer" ? "/account" : "/admin";
+
 export const PermissionsContext = createContext<readonly string[]>([]);
 
 export interface Session {

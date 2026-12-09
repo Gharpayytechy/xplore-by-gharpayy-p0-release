@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { AdminLayout } from "@/features/admin/components/admin-layout";
-import { AccountGate, Logout, PasswordForm } from "@/features/auth/account";
+import { AccountGate, Logout } from "@/features/auth/account";
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { UserRound } from "lucide-react";
 
@@ -29,16 +29,7 @@ function CompanyLayout() {
               </div>
             }
           >
-            {path === "/admin/users" ? (
-              <>
-                <Outlet />
-                {permissions.includes("credentials.change") && (
-                  <div className="ops-live ops-password">
-                    <PasswordForm portal="company" required={false} />
-                  </div>
-                )}
-              </>
-            ) : undefined}
+            {path === "/admin/users" ? <Outlet /> : undefined}
           </AdminLayout>
         );
       }}

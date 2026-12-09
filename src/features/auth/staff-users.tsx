@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Button } from "@/components/ui/button";
 import { useDebounced } from "@/features/admin/live/lookups";
 import {
@@ -26,9 +27,10 @@ import {
   type ManagedRole,
   type User,
 } from "./api";
+import { Choice } from "@/features/admin/live/choice";
 
 const actions = {
-  reset: "Reset password",
+  reset: "Set new password",
   activate: "Activate",
   deactivate: "Deactivate",
   revoke: "Revoke sessions",
@@ -40,6 +42,38 @@ interface AccountForm {
   email: string;
   mobile: string;
   role: ManagedRole;
+  /** Create only: the initial password chosen by the Super Admin. */
+  password: string;
+  confirmPassword: string;
+}
+interface NewPassword {
+  user: User;
+  password: string;
+  confirmPassword: string;
+}
+/** Mirrors the server rule; the server validates again. */
+function passwordProblem(password: string, confirmPassword: string) {
+  if (password.length < 12) return "Use at least 12 characters.";
+  if (password.length > 128) return "Use at most 128 characters.";
+  if (password !== confirmPassword) return "The passwords do not match.";
+  return "";
+}
+/**
+ * Tells password managers which account a password belongs to, so a password typed for another
+ * user is never saved against the administrator's own login.
+ */
+function UsernameHint({ email }: { email: string }) {
+  return (
+    <input
+      className="password-username"
+      type="email"
+      autoComplete="username"
+      value={email}
+      readOnly
+      tabIndex={-1}
+      aria-hidden
+    />
+  );
 }
 
 export function StaffUsers() {
@@ -50,7 +84,7 @@ export function StaffUsers() {
   const [confirm, setConfirm] = useState<{ user: User; action: Action } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [temporaryPassword, setTemporaryPassword] = useState("");
+  const [setting, setSetting] = useState<NewPassword | null>(null);
   const [search, setSearch] = useState("");
   const [role, setRole] = useState("");
   const [status, setStatus] = useState("");
@@ -87,11 +121,9 @@ export function StaffUsers() {
 
   /** Runs an account write; returns an error message, or "" on success. */
   async function write(path: string, method: string, payload?: object, success = "Saved.") {
-    setTemporaryPassword("");
     setBusy(true);
     try {
-      const response = await api<{ temporaryPassword?: string }>(path, method, payload);
-      setTemporaryPassword(response.temporaryPassword ?? "");
+      await api(path, method, payload);
       setNotice(success);
       setRevision((value) => value + 1);
       return "";
@@ -105,17 +137,41 @@ export function StaffUsers() {
   const canCreate = permissions.includes("accounts.create");
   const openCreate = () => (
     setError(""),
-    setForm({ displayName: "", email: "", mobile: "", role: "Operator" })
+    setForm({
+      displayName: "",
+      email: "",
+      mobile: "",
+      role: "Operator",
+      password: "",
+      confirmPassword: "",
+    })
   );
+  const setPassword = async () => {
+    if (!setting || !permissions.includes("accounts.reset")) return;
+    const problem = passwordProblem(setting.password, setting.confirmPassword);
+    if (problem) return setError(problem);
+    const err = await write(
+      `/staff/users/${setting.user.id}/reset`,
+      "POST",
+      { password: setting.password, confirmPassword: setting.confirmPassword },
+      `New password set for ${setting.user.displayName}. Their sessions were signed out.`,
+    );
+    setError(err);
+    if (!err) setSetting(null);
+  };
   const save = async () => {
     if (!form) return;
     if (!permissions.includes(form.id ? "accounts.edit" : "accounts.create")) return;
-    const { id, ...payload } = form;
+    const { id, password, confirmPassword, ...details } = form;
+    if (!id) {
+      const problem = passwordProblem(password, confirmPassword);
+      if (problem) return setError(problem);
+    }
     const err = await write(
       id ? `/staff/users/${id}` : "/staff/users",
       id ? "PATCH" : "POST",
-      payload,
-      id ? "Account updated." : "Account created. Share the temporary password securely.",
+      id ? details : { ...details, password, confirmPassword },
+      id ? "Account updated." : "Account created. Share the password through a secure channel.",
     );
     setError(err);
     if (!err) setForm(null);
@@ -124,7 +180,7 @@ export function StaffUsers() {
   return (
     <LivePage
       title="User management"
-      description="Staff and property owner accounts. New accounts receive a one-time temporary password."
+      description="Staff and property owner accounts. Passwords are set by the Super Admin."
       actions={
         canCreate && (
           <Button onClick={openCreate}>
@@ -141,21 +197,21 @@ export function StaffUsers() {
         />
         <label>
           Role
-          <select value={role} onChange={(e) => (setRole(e.target.value), setPage(1))}>
+          <Choice value={role} onChange={(e) => (setRole(e.target.value), setPage(1))}>
             <option value="">All managed roles</option>
             {managedRoles.map((r) => (
               <option key={r}>{r}</option>
             ))}
-          </select>
+          </Choice>
         </label>
         <label>
           Status
-          <select value={status} onChange={(e) => (setStatus(e.target.value), setPage(1))}>
+          <Choice value={status} onChange={(e) => (setStatus(e.target.value), setPage(1))}>
             <option value="">All statuses</option>
             <option>Active</option>
             <option>Inactive</option>
             <option>Pending</option>
-          </select>
+          </Choice>
         </label>
       </Toolbar>
       <Feedback
@@ -163,17 +219,6 @@ export function StaffUsers() {
         notice={notice}
         onDismiss={() => (setError(""), setNotice(""))}
       />
-      {temporaryPassword && (
-        <div className="ops-feedback" role="status">
-          <div className="ops-secret">
-            <span>Temporary password. Copy it now and share it through a secure channel:</span>
-            <output>{temporaryPassword}</output>
-          </div>
-          <Button size="sm" variant="outline" onClick={() => setTemporaryPassword("")}>
-            Dismiss
-          </Button>
-        </div>
-      )}
       {!loaded ? (
         <Loading label="Loading accounts…" />
       ) : !rows.length ? (
@@ -214,7 +259,6 @@ export function StaffUsers() {
                       disabled={busy}
                       onClick={() => {
                         setError("");
-                        setTemporaryPassword("");
                         setForm({
                           id: user.id,
                           displayName: user.displayName,
@@ -223,6 +267,8 @@ export function StaffUsers() {
                           role: (managedRoles as string[]).includes(user.role)
                             ? (user.role as ManagedRole)
                             : "Operator",
+                          password: "",
+                          confirmPassword: "",
                         });
                       }}
                     >
@@ -243,7 +289,12 @@ export function StaffUsers() {
                         variant={action === "deactivate" ? "ghost" : "outline"}
                         disabled={busy}
                         key={action}
-                        onClick={() => (setError(""), setConfirm({ user, action }))}
+                        onClick={() => {
+                          setError("");
+                          if (action === "reset")
+                            setSetting({ user, password: "", confirmPassword: "" });
+                          else setConfirm({ user, action });
+                        }}
                       >
                         {actions[action]}
                       </Button>
@@ -280,11 +331,11 @@ export function StaffUsers() {
         description={
           form?.id
             ? "Changes take effect on the account's next request."
-            : "A temporary password is issued once; the user must change it at first sign-in."
+            : "Set the account's password now. The user signs in with it directly; only a Super Admin can change it later."
         }
         error={error}
         busy={busy}
-        submitLabel={form?.id ? "Save changes" : "Create and issue temporary password"}
+        submitLabel={form?.id ? "Save changes" : "Create account"}
         onClose={() => (setForm(null), setError(""))}
         onSubmit={() => void save()}
       >
@@ -316,16 +367,90 @@ export function StaffUsers() {
               />
             </Field>
             <Field label="Role">
-              <select
+              <Choice
                 value={form.role}
                 onChange={(e) => setForm({ ...form, role: e.target.value as ManagedRole })}
               >
                 {managedRoles.map((r) => (
                   <option key={r}>{r}</option>
                 ))}
-              </select>
+              </Choice>
             </Field>
+            {!form.id && (
+              <>
+                <UsernameHint email={form.email} />
+                <Field label="Password" hint="At least 12 characters.">
+                  <PasswordInput
+                    value={form.password}
+                    autoComplete="new-password"
+                    minLength={12}
+                    maxLength={128}
+                    required
+                    onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  />
+                </Field>
+                <Field label="Confirm password">
+                  <PasswordInput
+                    value={form.confirmPassword}
+                    autoComplete="new-password"
+                    minLength={12}
+                    maxLength={128}
+                    required
+                    aria-invalid={
+                      form.confirmPassword !== "" && form.confirmPassword !== form.password
+                    }
+                    onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
+                  />
+                </Field>
+              </>
+            )}
           </FormGrid>
+        )}
+      </FormDialog>
+
+      <FormDialog
+        open={setting !== null}
+        title="Set new password"
+        description={setting ? `${setting.user.displayName} · ${setting.user.email}` : undefined}
+        error={error}
+        busy={busy}
+        submitLabel="Set new password"
+        onClose={() => (setSetting(null), setError(""))}
+        onSubmit={() => void setPassword()}
+      >
+        {setting && (
+          <>
+            <p className="ops-note">
+              The new password replaces the current one immediately and signs the account out of
+              every session. Share it through a secure channel.
+            </p>
+            <FormGrid>
+              <UsernameHint email={setting.user.email} />
+              <Field label="New password" hint="At least 12 characters.">
+                <PasswordInput
+                  value={setting.password}
+                  autoComplete="new-password"
+                  minLength={12}
+                  maxLength={128}
+                  required
+                  onChange={(e) => setSetting({ ...setting, password: e.target.value })}
+                />
+              </Field>
+              <Field label="Confirm new password">
+                <PasswordInput
+                  value={setting.confirmPassword}
+                  autoComplete="new-password"
+                  minLength={12}
+                  maxLength={128}
+                  required
+                  aria-invalid={
+                    setting.confirmPassword !== "" && setting.confirmPassword !== setting.password
+                  }
+                  onChange={(e) => setSetting({ ...setting, confirmPassword: e.target.value })}
+                />
+              </Field>
+            </FormGrid>
+          </>
         )}
       </FormDialog>
 
@@ -351,13 +476,11 @@ export function StaffUsers() {
         }}
       >
         <p className="ops-note">
-          {confirm?.action === "reset"
-            ? "A new temporary password will be issued and existing sessions ended."
-            : confirm?.action === "deactivate"
-              ? "The account will be signed out and unable to sign in until reactivated."
-              : confirm?.action === "revoke"
-                ? "All active sessions for this account will be signed out."
-                : "The account will be able to sign in again."}
+          {confirm?.action === "deactivate"
+            ? "The account will be signed out and unable to sign in until reactivated."
+            : confirm?.action === "revoke"
+              ? "All active sessions for this account will be signed out."
+              : "The account will be able to sign in again."}
         </p>
       </FormDialog>
     </LivePage>

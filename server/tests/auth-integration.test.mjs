@@ -7,7 +7,7 @@ import { test } from "node:test";
 import mongoose from "mongoose";
 import { createApp } from "../dist/app.js";
 import { createAuthRouter } from "../dist/auth/routes.js";
-import { secret } from "../dist/auth/security.js";
+import { hashPassword, secret } from "../dist/auth/security.js";
 import { permissionsFor } from "../dist/auth/policy.js";
 import { loadSchemaManifest } from "../dist/database/schema-manifest.js";
 import { dropTemporaryDatabase } from "./temporary-database.mjs";
@@ -60,6 +60,7 @@ test(
     const server = createServer(createTestApp(connection));
     let rbacConnection;
     let rbacServer;
+    let legacyServer;
     try {
       server.listen(0, "127.0.0.1");
       await once(server, "listening");
@@ -91,8 +92,16 @@ test(
         if (rawCookie) assert.match(rawCookie, /HttpOnly/);
         return { data: text ? JSON.parse(text).data : undefined, cookie: rawCookie?.split(";")[0] };
       }
-      const login = (portal, email, password, status = 200) =>
-        request(`/auth/${portal}/login`, status, { method: "POST", body: { email, password } });
+      // Sends the account's stored role as the "Sign in as" claim (role checks are tested separately).
+      const login = async (portal, email, password, status = 200) =>
+        request(`/auth/${portal}/login`, status, {
+          method: "POST",
+          body: {
+            email,
+            password,
+            role: (await connection.db.collection("users").findOne({ email }))?.role ?? "Customer",
+          },
+        });
       const customerEmail = "customer@example.test";
       const customerPassword = secret();
       const profile = {
@@ -124,12 +133,32 @@ test(
       await login("external", adminEmail, adminPassword, 401);
       const admin = await login("company", adminEmail, adminPassword);
       const staffEmail = "operator@example.test";
+      const initialPassword = secret();
       const staff = {
         email: staffEmail,
         displayName: "Synthetic Operator",
         mobile: "9000000002",
         role: "Operator",
+        password: initialPassword,
+        confirmPassword: initialPassword,
       };
+      // The Super Admin's password must be at least 12 characters and confirmed.
+      await request("/staff/users", 400, {
+        method: "POST",
+        cookie: admin.cookie,
+        body: { ...staff, password: "short-pass", confirmPassword: "short-pass" },
+      });
+      await request("/staff/users", 400, {
+        method: "POST",
+        cookie: admin.cookie,
+        body: { ...staff, confirmPassword: initialPassword + "x" },
+      });
+      const { password: _p, confirmPassword: _c, ...withoutPassword } = staff;
+      await request("/staff/users", 400, {
+        method: "POST",
+        cookie: admin.cookie,
+        body: withoutPassword,
+      });
       await request("/staff/users", 400, {
         method: "POST",
         cookie: admin.cookie,
@@ -141,19 +170,31 @@ test(
         body: staff,
       });
       const target = `/staff/users/${created.data.user.id}`;
-      const temporary = created.data.temporaryPassword;
-      const restricted = await login("company", staffEmail, temporary);
-      assert.equal(restricted.data.mustChangePassword, true);
-      await login("company", staffEmail, temporary, 401);
-      await request("/staff/users", 403, { cookie: restricted.cookie });
-      const permanent = secret();
-      const changed = await request("/auth/company/password", 200, {
-        method: "POST",
-        cookie: restricted.cookie,
-        body: { password: permanent, confirmPassword: permanent },
-      });
-      await request("/auth/company/session", 401, { cookie: restricted.cookie });
+      // No temporary password is generated, returned or stored, and no plaintext is persisted.
+      assert.equal(created.data.temporaryPassword, undefined);
+      assert.ok(!JSON.stringify(created.data).includes(initialPassword));
+      const stored = await connection.db.collection("users").findOne({ email: staffEmail });
+      assert.equal(stored.credentialState, "Permanent");
+      assert.equal(stored.temporaryPasswordExpiresAt, undefined);
+      assert.match(stored.passwordHash, /^\$argon2id\$/);
+      assert.ok(stored.passwordChangedAt instanceof Date);
+      const audits = JSON.stringify(
+        await connection.db.collection("audit_events").find().toArray(),
+      );
+      assert.ok(!audits.includes(initialPassword), "audit log never holds a plaintext password");
+      // The account signs in directly with full access; no first-login change.
+      const changed = await login("company", staffEmail, initialPassword);
+      assert.equal(changed.data.mustChangePassword, false);
+      const permanent = initialPassword;
       await request("/staff/users", 403, { cookie: changed.cookie });
+      // Managed roles cannot change their own password.
+      const replacement = secret();
+      await request("/auth/company/password", 403, {
+        method: "POST",
+        cookie: changed.cookie,
+        body: { currentPassword: permanent, password: replacement, confirmPassword: replacement },
+      });
+      await login("company", staffEmail, permanent);
       const list = await request("/staff/users?role=Operator&search=synthetic", 200, {
         cookie: admin.cookie,
       });
@@ -171,12 +212,87 @@ test(
       await request(target + "/deactivate", 200, { method: "POST", cookie: admin.cookie });
       await request("/auth/company/session", 401, { cookie: reviewer.cookie });
       await request(target + "/activate", 200, { method: "POST", cookie: admin.cookie });
-      const reset = await request(target + "/reset", 200, { method: "POST", cookie: admin.cookie });
+      // Set New Password: Super Admin only, validated, revokes sessions, never echoes the password.
+      const beforeReset = await login("company", staffEmail, permanent);
+      await request(target + "/reset", 400, { method: "POST", cookie: admin.cookie });
+      await request(target + "/reset", 400, {
+        method: "POST",
+        cookie: admin.cookie,
+        body: { password: "too-short", confirmPassword: "too-short" },
+      });
+      const chosen = secret();
+      await request(target + "/reset", 400, {
+        method: "POST",
+        cookie: admin.cookie,
+        body: { password: chosen, confirmPassword: chosen + "x" },
+      });
+      await request(target + "/reset", 403, {
+        method: "POST",
+        cookie: beforeReset.cookie,
+        body: { password: chosen, confirmPassword: chosen },
+      });
+      const reset = await request(target + "/reset", 200, {
+        method: "POST",
+        cookie: admin.cookie,
+        body: { password: chosen, confirmPassword: chosen },
+      });
+      assert.equal(reset.data.temporaryPassword, undefined);
+      assert.ok(!JSON.stringify(reset.data).includes(chosen));
+      await request("/auth/company/session", 401, { cookie: beforeReset.cookie });
       await login("company", staffEmail, permanent, 401);
-      await connection.db
-        .collection("users")
-        .updateOne({ email: staffEmail }, { $set: { temporaryPasswordExpiresAt: new Date(0) } });
-      await login("company", staffEmail, reset.data.temporaryPassword, 401);
+      const afterReset = await login("company", staffEmail, chosen);
+      assert.equal(afterReset.data.mustChangePassword, false);
+      assert.equal(
+        (await connection.db.collection("users").findOne({ email: staffEmail })).credentialState,
+        "Permanent",
+      );
+
+      // Legacy temporary credentials (issued before this change) still work exactly once, are
+      // never rewritten silently, and expire; Set New Password replaces them. A separate app
+      // instance gives this section its own login rate-limit budget (same temporary database).
+      legacyServer = createServer(createTestApp(connection));
+      legacyServer.listen(0, "127.0.0.1");
+      await once(legacyServer, "listening");
+      base = `http://127.0.0.1:${legacyServer.address().port}/api/v1`;
+      const legacyTemp = secret();
+      const legacy = (extra) =>
+        connection.db.collection("users").updateOne(
+          { email: staffEmail },
+          {
+            $set: {
+              passwordHash: legacyTemp,
+              credentialState: "Temporary",
+              temporaryPasswordExpiresAt: new Date(Date.now() + 3_600_000),
+              ...extra,
+            },
+          },
+        );
+      await legacy({ passwordHash: await hashPassword(legacyTemp) });
+      const legacySession = await login("company", staffEmail, legacyTemp);
+      assert.equal(legacySession.data.mustChangePassword, true);
+      await login("company", staffEmail, legacyTemp, 401);
+      const legacyFinal = secret();
+      await request("/auth/company/password", 200, {
+        method: "POST",
+        cookie: legacySession.cookie,
+        body: { password: legacyFinal, confirmPassword: legacyFinal },
+      });
+      await login("company", staffEmail, legacyFinal);
+      await legacy({
+        passwordHash: await hashPassword(legacyTemp),
+        temporaryPasswordExpiresAt: new Date(0),
+      });
+      await login("company", staffEmail, legacyTemp, 401);
+      const restored = secret();
+      await request(target + "/reset", 200, {
+        method: "POST",
+        cookie: admin.cookie,
+        body: { password: restored, confirmPassword: restored },
+      });
+      const cleared = await connection.db.collection("users").findOne({ email: staffEmail });
+      assert.equal(cleared.credentialState, "Permanent");
+      assert.equal(cleared.temporaryPasswordExpiresAt, undefined);
+      await login("company", staffEmail, restored);
       await connection.db
         .collection("sessions")
         .updateOne({ portal: "External" }, { $set: { expiresAt: new Date(0) } });
@@ -250,23 +366,15 @@ test(
           cookie: superAdmin.cookie,
           body: { ...staff, role, email },
         });
-        const temp = account.data.temporaryPassword;
-        await login(otherPortal, email, temp, 401);
-        const restricted = await login(portal, email, temp);
-        assert.deepEqual(
-          (
-            await request(`/auth/${portal}/session`, 200, {
-              cookie: restricted.cookie,
-            })
-          ).data.permissions,
-          // A password-change-pending session carries no business permissions.
-          [],
-        );
-        const password = secret();
-        const full = await request(`/auth/${portal}/password`, 200, {
+        await login(otherPortal, email, initialPassword, 401);
+        const full = await login(portal, email, initialPassword);
+        assert.equal(full.data.mustChangePassword, false);
+        // No managed role may change its own password.
+        const own = secret();
+        await request(`/auth/${portal}/password`, 403, {
           method: "POST",
-          cookie: restricted.cookie,
-          body: { password, confirmPassword: password },
+          cookie: full.cookie,
+          body: { currentPassword: initialPassword, password: own, confirmPassword: own },
         });
         assert.deepEqual(
           (
@@ -332,7 +440,7 @@ test(
       );
     } finally {
       await Promise.all(
-        [server, rbacServer]
+        [server, rbacServer, legacyServer]
           .filter(Boolean)
           .map((instance) => new Promise((resolve) => instance.close(resolve))),
       );

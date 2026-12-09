@@ -23,6 +23,7 @@ import {
   useDebounced,
   useProperties,
 } from "./lookups";
+import { Choice } from "./choice";
 
 export function LivePage({
   title,
@@ -618,7 +619,7 @@ export function UnitSelect({
     (u) => u["archived"] !== true && (!propertyId || text(u["propertyId"]) === propertyId),
   );
   return (
-    <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+    <Choice value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       <option value="">{placeholder}</option>
       {options.map((u) => (
         <option key={u._id} value={u._id}>
@@ -631,6 +632,6 @@ export function UnitSelect({
       {value && !options.some((u) => u._id === value) && (
         <option value={value}>Current unit</option>
       )}
-    </select>
+    </Choice>
   );
 }

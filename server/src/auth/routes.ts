@@ -40,7 +40,12 @@ const idInput = z.string().regex(/^[a-f0-9]{24}$/i);
 const confirmed = z
   .strictObject({ ...details, password, confirmPassword: password })
   .refine((value) => value.password === value.confirmPassword);
-const loginInput = z.strictObject({ email, password: z.string().min(1).max(128) });
+// "Sign in as" is a claim checked against the stored role; it never grants permissions.
+const loginInput = z.strictObject({
+  email,
+  password: z.string().min(1).max(128),
+  role: z.enum(["Customer", "Property Owner", "Super Admin", "Operator", "Manager", "Reviewer"]),
+});
 const changeInput = z
   .strictObject({
     currentPassword: z.string().min(1).max(128).optional(),
@@ -50,7 +55,13 @@ const changeInput = z
   .refine(
     (value) => value.password === value.confirmPassword && value.password !== value.currentPassword,
   );
-const createInput = z.strictObject({ ...details, role: managedRole });
+// Super Admin chooses the initial password; no temporary credential is generated.
+const setPasswordInput = z
+  .strictObject({ password, confirmPassword: password })
+  .refine((value) => value.password === value.confirmPassword);
+const createInput = z
+  .strictObject({ ...details, role: managedRole, password, confirmPassword: password })
+  .refine((value) => value.password === value.confirmPassword);
 const editInput = z.strictObject({ ...details, role: managedRole }).partial();
 const routePaths = [
   "/auth/register",
@@ -471,7 +482,7 @@ export function createAuthRouter(
   router.post("/auth/:portal/login", async (req, res) => {
     limit(req, res);
     const portal = routePortal(req);
-    const { email, password } = input(loginInput, req.body);
+    const { email, password, role } = input(loginInput, req.body);
     const db = await database();
     const user = await db.users
       .findOne({ email })
@@ -484,6 +495,9 @@ export function createAuthRouter(
       !valid ||
       !user?.passwordHash ||
       user.status !== "Active" ||
+      // Selected role must equal the stored role and belong to this portal. Every failure shares
+      // one generic response, so a mismatch reveals neither the account nor its real role.
+      user.role !== role ||
       !canUsePortal(user.role, portal) ||
       (temporary
         ? !(user.temporaryPasswordExpiresAt && user.temporaryPasswordExpiresAt > new Date())
@@ -622,9 +636,12 @@ export function createAuthRouter(
 
   router.post("/staff/users", authenticateCompany, permit("accounts.create"), async (req, res) => {
     const db = await database();
-    const payload = input(createInput, req.body);
-    const temporaryPassword = secret();
-    const passwordHash = await hashPassword(temporaryPassword);
+    const {
+      password: initial,
+      confirmPassword: _confirm,
+      ...payload
+    } = input(createInput, req.body);
+    const passwordHash = await hashPassword(initial);
     try {
       const user = await db.connection.transaction(async (tx) => {
         const actor = await authorizeWrite(db, req, tx, "accounts.create");
@@ -636,8 +653,8 @@ export function createAuthRouter(
               emailVerified: false,
               createdByUserId: actor._id,
               status: "Active",
-              credentialState: "Temporary",
-              temporaryPasswordExpiresAt: new Date(Date.now() + day),
+              credentialState: "Permanent",
+              passwordChangedAt: new Date(),
             },
           ],
           { session: tx },
@@ -646,7 +663,7 @@ export function createAuthRouter(
         await audit(db, tx, res, "account.create", actor, target);
         return publicUser(target);
       });
-      sendData(res, { user, temporaryPassword });
+      sendData(res, { user });
     } catch (error) {
       rethrowDuplicate(error);
     }
@@ -704,17 +721,15 @@ export function createAuthRouter(
       async (req, res) => {
         const db = await database();
         const id = input(idInput, req.params["id"]);
-        const temporaryPassword = action === "reset" ? secret() : undefined;
-        const passwordHash = temporaryPassword ? await hashPassword(temporaryPassword) : undefined;
+        // "reset" is the Super Admin's Set New Password: the chosen password replaces any
+        // permanent or previously issued temporary credential, and every session is revoked.
+        const chosen = action === "reset" ? input(setPasswordInput, req.body).password : undefined;
+        const passwordHash = chosen ? await hashPassword(chosen) : undefined;
         const user = await db.connection.transaction(async (tx) => {
           const actor = await authorizeWrite(db, req, tx, permission);
           const target = await managedTarget(db, tx, res, actor, id, permission);
           const set = passwordHash
-            ? {
-                passwordHash,
-                credentialState: "Temporary",
-                temporaryPasswordExpiresAt: new Date(Date.now() + day),
-              }
+            ? { passwordHash, credentialState: "Permanent", passwordChangedAt: new Date() }
             : action === "activate"
               ? { status: "Active" }
               : action === "deactivate"
@@ -723,7 +738,11 @@ export function createAuthRouter(
           const user = await db.users
             .findOneAndUpdate(
               { _id: id, revision: target.revision },
-              { $set: set, $inc: { revision: 1 } },
+              {
+                $set: set,
+                ...(passwordHash && { $unset: { temporaryPasswordExpiresAt: "" } }),
+                $inc: { revision: 1 },
+              },
               { returnDocument: "after", session: tx },
             )
             .select("+email +mobile")
@@ -733,7 +752,7 @@ export function createAuthRouter(
           await audit(db, tx, res, `account.${action}`, actor, user);
           return publicUser(user);
         });
-        sendData(res, { user, ...(temporaryPassword && { temporaryPassword }) });
+        sendData(res, { user });
       },
     );
   }

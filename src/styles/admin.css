@@ -888,7 +888,12 @@
   margin-top: 4px;
 }
 .ops-live .ops-toolbar {
-  align-items: center;
+  /* Labelled filters and the unlabelled search share one baseline and one control height. */
+  align-items: flex-end;
+}
+.ops-live .ops-toolbar .ops-search input,
+.ops-live .ops-toolbar .ops-choice {
+  height: 36px;
 }
 .ops-live .ops-toolbar > label:not(.ops-search) {
   flex: 0 1 200px;
@@ -1395,4 +1400,247 @@
 .ops-search-select-more {
   width: 100%;
   margin-top: 4px;
+}
+
+/* Custom dropdown (Choice): trigger matches inputs; menu matches the searchable selector. */
+.ops-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--input);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.ops-choice > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ops-choice[data-placeholder] > span {
+  color: var(--muted-foreground);
+}
+.ops-choice svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  transition: transform 0.15s ease;
+}
+.ops-choice[data-state="open"] svg {
+  transform: rotate(180deg);
+}
+.ops-choice:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--foreground) 30%, var(--input));
+}
+.ops-choice:focus-visible,
+.ops-choice[data-state="open"] {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.ops-choice:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.ops-choice[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
+.ops-choice-menu {
+  z-index: 60;
+  min-width: max(var(--radix-select-trigger-width), 160px);
+  max-width: min(420px, calc(100vw - 16px));
+  max-height: min(320px, var(--radix-select-content-available-height));
+  overflow: hidden;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.25);
+}
+.ops-choice-viewport {
+  max-height: inherit;
+  overflow-y: auto;
+}
+.ops-choice-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 6px 30px 6px 10px;
+  border-radius: calc(var(--radius) - 4px);
+  font-size: 12px;
+  cursor: pointer;
+  outline: 0;
+  user-select: none;
+}
+.ops-choice-item[data-highlighted] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.ops-choice-item[data-state="checked"] {
+  font-weight: 600;
+}
+.ops-choice-item[data-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ops-choice-check {
+  position: absolute;
+  right: 8px;
+  display: inline-flex;
+}
+.ops-choice-check svg {
+  width: 14px;
+  height: 14px;
+}
+.ops-toolbar .ops-choice {
+  font-size: 11px;
+}
+@media (max-width: 640px) {
+  .ops-choice {
+    height: 40px;
+    font-size: 14px;
+  }
+  .ops-choice-item {
+    min-height: 40px;
+    font-size: 14px;
+  }
+}
+
+/* Signed-in user's own password: intro beside a two-column form, matching the console cards. */
+.ops-live.ops-password {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 24px 40px;
+  align-items: start;
+}
+.ops-password-intro h2 {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+.ops-password-intro p {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin: 0;
+  max-width: 34ch;
+}
+.ops-live.ops-password .framed-tool {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  max-width: none;
+  margin: 0;
+  padding: 22px;
+}
+.ops-live.ops-password .field-label {
+  margin: 0;
+}
+.ops-live.ops-password .field-label:first-of-type,
+.ops-live.ops-password .validation-error {
+  grid-column: 1 / -1;
+}
+.ops-live.ops-password .framed-tool > button[type="submit"] {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+@media (max-width: 760px) {
+  .ops-live.ops-password,
+  .ops-live.ops-password .framed-tool {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ops-live.ops-password .framed-tool > button[type="submit"] {
+    justify-self: stretch;
+  }
+}
+
+/* Property Owner workspace (restricted, no console navigation). */
+.ops-owner {
+  min-height: 100vh;
+  background: var(--background);
+}
+.ops-owner-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 24px;
+  background: var(--surface-inverse);
+  color: var(--on-inverse);
+  border-top: 3px solid var(--brand-yellow);
+}
+.ops-owner-header .ops-brand {
+  display: flex;
+  flex-direction: column;
+}
+.ops-owner-header .ops-brand strong {
+  font-size: 22px;
+}
+.ops-owner-header .ops-brand small {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--brand-yellow);
+}
+.ops-owner-header .ops-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+.ops-owner-header .ops-account button {
+  color: var(--foreground);
+}
+.ops-owner > .ops-live {
+  padding: 32px 24px;
+}
+.ops-owner-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ops-owner-list li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--card);
+}
+.ops-owner-list svg {
+  width: 18px;
+  height: 18px;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+}
+.ops-owner-list strong {
+  display: block;
+  font-size: 13px;
+}
+.ops-owner-list small {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+@media (max-width: 640px) {
+  .ops-owner-header {
+    padding: 12px 16px;
+  }
+  .ops-owner-header .ops-account-name {
+    display: none;
+  }
+  .ops-owner > .ops-live {
+    padding: 24px 16px;
+  }
 }

@@ -2826,3 +2826,56 @@ select {
     scroll-margin-top: 85px;
   }
 }
+
+/* Password field with a show/hide toggle (all portals). The toggle sits inside the field. */
+.password-input {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+.password-input .password-input-field {
+  width: 100%;
+  padding-right: 44px;
+}
+.password-input-toggle {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--radius) - 4px);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.password-input-toggle:hover:not(:disabled) {
+  color: var(--foreground);
+  background: var(--accent);
+}
+.password-input-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.password-input-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.password-input-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+/* Password managers attribute a changed password to this account, not the last one typed. */
+.password-username {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
