@@ -1923,6 +1923,188 @@ export function createAuthRouter(
         .lean(),
     );
   });
+  const taskInput = z.strictObject({
+    title: z.string().min(1).max(200),
+    assigneeId: idInput.optional(),
+    enquiryId: idInput.optional(),
+    dueOn: z.string().optional(),
+    priority: z.enum(["Low", "Normal", "High", "Urgent"]),
+    reason: z.string().max(500).optional(),
+  });
+  router.post("/tasks", authenticateCompany, permit("tasks.manage"), async (req, res) => {
+    const p = input(taskInput, req.body);
+    const db = (await database()) as any;
+    const [row] = await db.tasks.create([
+      {
+        ...p,
+        status: "Open",
+        archived: false,
+        revision: 1,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ]);
+    await db.audit_events.create({
+      requestId: res.locals.requestId,
+      actorUserId: authenticated(res).user._id,
+      action: "task.create",
+      entityType: "tasks",
+      entityId: row._id,
+      outcome: "Succeeded",
+    });
+    sendData(res, row);
+  });
+  router.get("/tasks", authenticateCompany, permit("tasks.view"), async (_req, res) => {
+    const db = (await database()) as any;
+    sendData(res, await db.tasks.find({ archived: false }).sort({ dueOn: 1 }).lean());
+  });
+  router.patch("/tasks/:id", authenticateCompany, permit("tasks.manage"), async (req, res) => {
+    const p = input(taskInput.partial(), req.body);
+    const db = (await database()) as any;
+    const row = await db.tasks
+      .findOneAndUpdate(
+        { _id: req.params.id, archived: false },
+        { $set: p, $inc: { revision: 1 }, $currentDate: { updatedAt: true } },
+        { returnDocument: "after" },
+      )
+      .lean();
+    if (!row) throw new HttpError("NOT_FOUND");
+    sendData(res, row);
+  });
+  router.post("/tasks/:id/complete", authenticateCompany, async (req, res) => {
+    const auth = authenticated(res);
+    const db = (await database()) as any;
+    const row = await db.tasks
+      .findOneAndUpdate(
+        {
+          _id: req.params.id,
+          archived: false,
+          $or: [{ assigneeId: auth.user._id }, { assigneeId: { $exists: false } }],
+        },
+        { $set: { status: "Completed" }, $inc: { revision: 1 } },
+        { returnDocument: "after" },
+      )
+      .lean();
+    if (!row) throw new HttpError("FORBIDDEN");
+    sendData(res, row);
+  });
+  router.post(
+    "/tasks/:id/archive",
+    authenticateCompany,
+    permit("tasks.manage"),
+    async (req, res) => {
+      const db = (await database()) as any;
+      const row = await db.tasks
+        .findOneAndUpdate(
+          { _id: req.params.id, archived: false },
+          { $set: { archived: true }, $inc: { revision: 1 } },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!row) throw new HttpError("NOT_FOUND");
+      sendData(res, row);
+    },
+  );
+  const cohortInput = z.strictObject({
+    name: z.string().min(1).max(200),
+    employer: z.string().max(200),
+    propertyId: idInput,
+    quoteId: idInput,
+    checkIn: z.string(),
+    checkOut: z.string(),
+    members: z.array(z.record(z.string(), z.unknown())),
+    allowancePaise: z.coerce.bigint().nonnegative(),
+    funding: z.string().max(200),
+  });
+  router.post("/cohorts", authenticateCompany, permit("cohorts.manage"), async (req, res) => {
+    const p = input(cohortInput, req.body);
+    if (p.checkIn >= p.checkOut) throw new HttpError("INVALID_BODY");
+    const db = (await database()) as any;
+    const [row] = await db.cohorts.create([
+      {
+        ...p,
+        approval: "Pending",
+        archived: false,
+        revision: 1,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ]);
+    sendData(res, row);
+  });
+  router.get("/cohorts", authenticateCompany, permit("cohorts.view"), async (_req, res) => {
+    const db = (await database()) as any;
+    sendData(res, await db.cohorts.find({ archived: false }).sort({ checkIn: 1 }).lean());
+  });
+  router.post(
+    "/cohorts/:id/:decision",
+    authenticateCompany,
+    permit("cohorts.manage"),
+    async (req, res) => {
+      const decision = input(z.enum(["approve", "decline"]), req.params.decision);
+      const db = (await database()) as any;
+      const row = await db.cohorts
+        .findOneAndUpdate(
+          { _id: req.params.id, archived: false },
+          {
+            $set: { approval: decision === "approve" ? "Approved" : "Declined" },
+            $inc: { revision: 1 },
+          },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!row) throw new HttpError("NOT_FOUND");
+      sendData(res, row);
+    },
+  );
+  router.get("/settings", authenticateCompany, permit("settings.view"), async (_req, res) => {
+    const db = (await database()) as any;
+    sendData(res, await db.settings.findOne({ key: "operations" }).lean());
+  });
+  router.patch("/settings", authenticateCompany, permit("settings.manage"), async (req, res) => {
+    const p = input(
+      z.strictObject({
+        zones: z.array(z.string().max(100)),
+        hours: z.strictObject({ open: z.string(), close: z.string() }),
+        routingPhone: z.string().max(40).optional(),
+        finance: z
+          .strictObject({
+            paymentInstruction: z.string().max(1000).optional(),
+            paymentVerified: z.boolean(),
+          })
+          .optional(),
+      }),
+      req.body,
+    );
+    const db = (await database()) as any;
+    const row = await db.settings
+      .findOneAndUpdate(
+        { key: "operations" },
+        {
+          $set: p,
+          $setOnInsert: { key: "operations", createdAt: new Date(), revision: 1 },
+          $currentDate: { updatedAt: true },
+        },
+        { upsert: true, returnDocument: "after" },
+      )
+      .lean();
+    sendData(res, row);
+  });
+  router.get("/reports/summary", authenticateCompany, permit("reports.view"), async (_req, res) => {
+    const db = (await database()) as any;
+    const [enquiries, bookings, tasks, cohorts] = await Promise.all([
+      db.enquiries.countDocuments({ archived: false }),
+      db.bookings.countDocuments({ archived: false, status: { $ne: "Cancelled" } }),
+      db.tasks.countDocuments({ archived: false, status: "Completed" }),
+      db.cohorts.countDocuments({ archived: false, approval: "Approved" }),
+    ]);
+    sendData(res, {
+      enquiries,
+      activeBookings: bookings,
+      completedTasks: tasks,
+      approvedCohorts: cohorts,
+    });
+  });
   const appliedRate = z.strictObject({
     rateRuleId: idInput,
     from: z.string(),

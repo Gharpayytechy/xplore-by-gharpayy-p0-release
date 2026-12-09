@@ -37,7 +37,14 @@ export type Permission =
   | "bookings.view"
   | "bookings.manage"
   | "finance.view"
-  | "finance.manage";
+  | "finance.manage"
+  | "tasks.view"
+  | "tasks.manage"
+  | "cohorts.view"
+  | "cohorts.manage"
+  | "settings.view"
+  | "settings.manage"
+  | "reports.view";
 
 interface RolePolicy {
   portal: Portal;
@@ -86,6 +93,13 @@ const roles = {
       "bookings.manage",
       "finance.view",
       "finance.manage",
+      "tasks.view",
+      "tasks.manage",
+      "cohorts.view",
+      "cohorts.manage",
+      "settings.view",
+      "settings.manage",
+      "reports.view",
     ],
   },
   Operator: {
@@ -128,6 +142,13 @@ const roles = {
       "bookings.manage",
       "finance.view",
       "finance.manage",
+      "tasks.view",
+      "tasks.manage",
+      "cohorts.view",
+      "cohorts.manage",
+      "settings.view",
+      "settings.manage",
+      "reports.view",
     ],
   },
   Reviewer: {
