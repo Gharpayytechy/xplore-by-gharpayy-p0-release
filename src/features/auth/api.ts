@@ -49,6 +49,25 @@ export interface CatalogueResponse {
 export const catalogue = () => api<CatalogueResponse>("/catalogue");
 export const catalogueProperty = (publicId: string) =>
   api<PublicProperty>(`/catalogue/${encodeURIComponent(publicId)}`);
+export interface EnquiryRequest {
+  kind: "Stay" | "VirtualTour" | "InPersonTour" | "Corporate" | "Relocation" | "Owner";
+  alias: string;
+  channel: "Web";
+  consent: { state: "Recorded"; recordedAt: string; noticeVersion: string };
+  contact?: { name?: string; phoneE164?: string };
+  preferences?: Record<string, unknown>;
+  intakeKeyDigest?: string;
+  intakePayloadDigest?: string;
+}
+export interface EnquiryRecord extends EnquiryRequest {
+  _id: string;
+  stage: string;
+  createdAt: string;
+}
+export const submitEnquiry = (payload: EnquiryRequest) =>
+  api<EnquiryRecord>("/enquiries", "POST", payload);
+export const ownEnquiries = () =>
+  api<{ enquiries: EnquiryRecord[]; hasMore: boolean }>("/enquiries");
 
 export class ApiError extends Error {
   readonly status: number;
