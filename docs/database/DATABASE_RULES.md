@@ -1,6 +1,6 @@
 # Database governance
 
-These rules apply to every contributor and coding agent. The [schema manifest](schema-manifest.json) records architecture proposals. Implement or provision only the collections and schema changes that have explicit approval. Phase 5 permits provisioning only the six approved identity, property, ownership, and unit collections on the dedicated local replica set. Production provisioning and the other 11 schemas remain unapproved.
+These rules apply to every contributor and coding agent. The [schema manifest](schema-manifest.json) records architecture proposals. Implement or provision only the collections and schema changes that have explicit approval. The current approved baseline contains all 17 manifest collections on the dedicated local replica set. Production provisioning remains separately gated by the manifest authorization flag.
 
 ## Change control
 
@@ -23,3 +23,7 @@ These rules apply to every contributor and coding agent. The [schema manifest](s
 The manifest is authoritative when a view differs. Resolve inconsistencies before implementation rather than interpreting a documentation discrepancy as approval.
 
 The manifest names the production deployment target. Local replica-set initialization configures topology only. The same model, schema and provisioning approval rules apply to the local application database.
+
+## Cross-record and transactional constraints
+
+MongoDB JSON Schema validates one document at a time. Services must enforce cross-record rules such as reference existence and same-property ownership, non-overlapping availability and bookings, state-transition authorization, counter allocation, payment idempotency, invoice totals, and transactional audit/event coupling. These rules must use the canonical models and approved transactions; they are not a reason to weaken document validators or introduce additional collections.

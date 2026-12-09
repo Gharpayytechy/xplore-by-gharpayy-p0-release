@@ -11,6 +11,7 @@ import { authModels, collections } from "./models.ts";
 import { authStorage, assertAuthStorage, isLocalAuthDatabase } from "./storage.ts";
 import { details, email, hashPassword, password } from "./security.ts";
 import { propertyStorage } from "../property/models.ts";
+import { allModels, extraStorage, legacyExtraStorage } from "../database/all-models.ts";
 
 const manifest = loadSchemaManifest();
 const [action, accountEmail, displayName, mobile] = process.argv.slice(2);
@@ -31,30 +32,71 @@ try {
   const connection = database.getConnection();
   if (!connection?.db) throw new Error("Local database unavailable.");
   const db = connection.db;
+  stage = "provisioning";
   if (action === "provision") {
-    const provisioned = [...collections, ...propertyStorage(manifest).map((item) => item.name)];
+    const provisioned = [
+      ...collections,
+      ...propertyStorage(manifest).map((item) => item.name),
+      ...extraStorage(manifest).map((item) => item.name),
+    ];
     for (const name of provisioned) assertProvisioningAuthorized(manifest, name);
     const existing = await db.listCollections({}, { nameOnly: false }).toArray();
     if (existing.some(({ name }) => !provisioned.some((allowed) => allowed === name))) {
       throw new Error("Unexpected collections. Provisioning cancelled.");
     }
-    authModels(connection, manifest);
-    const schemas: any[] = [...(authStorage(manifest) as any[]), ...propertyStorage(manifest)];
+    allModels(connection, manifest);
+    const schemas: any[] = [
+      ...(authStorage(manifest) as any[]),
+      ...propertyStorage(manifest),
+      ...extraStorage(manifest),
+    ];
+    const legacySchemas = legacyExtraStorage(manifest);
+    const isLegacyFlatValidator = (name: string, value: unknown) => {
+      if (name === "properties" || name === "property_ownerships" || name === "units") return false;
+      const schema = (value as any)?.$jsonSchema;
+      if (!schema || schema.bsonType !== "object" || schema.additionalProperties !== false)
+        return false;
+      const allowed = new Set([
+        "_id",
+        ...Object.keys(
+          manifest.collections[name as keyof typeof manifest.collections]?.fields ?? {},
+        ),
+      ]);
+      return Object.entries(schema.properties ?? {}).every(
+        ([key, leaf]: any) => allowed.has(key) && !leaf.properties && !leaf.items,
+      );
+    };
     for (const schema of schemas as any[]) {
+      stage = `validator ${schema.name}`;
       const { name, validator, indexes } = schema;
       const existingCollection = existing.find((item) => item.name === name);
       if (
         existingCollection &&
         !isDeepStrictEqual(existingCollection.options?.["validator"], validator)
       ) {
-        const currentValidator = existingCollection.options?.["validator"];
         const isPhase5Placeholder =
           name === "properties" || name === "property_ownerships" || name === "units";
+        const currentValidator = existingCollection.options?.["validator"];
+        const legacyPhase5Validator =
+          (name === "properties" || name === "property_ownerships" || name === "units") &&
+          currentValidator?.$jsonSchema?.additionalProperties === false &&
+          currentValidator.$jsonSchema.properties?._id === undefined;
+        const legacyExtraValidator =
+          name !== "properties" &&
+          name !== "property_ownerships" &&
+          name !== "units" &&
+          (isDeepStrictEqual(
+            currentValidator,
+            legacySchemas.find((item) => item.name === name)?.validator,
+          ) ||
+            isLegacyFlatValidator(name, currentValidator));
         if (
-          !isPhase5Placeholder ||
-          !isDeepStrictEqual(currentValidator, {
-            $jsonSchema: { bsonType: "object", additionalProperties: false },
-          })
+          !legacyPhase5Validator &&
+          !legacyExtraValidator &&
+          (!isPhase5Placeholder ||
+            !isDeepStrictEqual(currentValidator, {
+              $jsonSchema: { bsonType: "object", additionalProperties: false },
+            }))
         ) {
           throw new Error("Existing collection validator differs; request a reviewed migration.");
         }
@@ -82,6 +124,7 @@ try {
       }
     }
     for (const schema of schemas as any[]) {
+      stage = `index ${schema.name}`;
       const { name, validator, indexes } = schema;
       if (!existing.some((item) => item.name === name)) {
         await db.createCollection(name, {
@@ -102,9 +145,7 @@ try {
         ),
       );
     }
-    console.info(
-      "Provisioned six authorized local identity, property, ownership, and unit collections.",
-    );
+    console.info("Provisioned all 17 authorized application collections.");
   } else if (action === "bootstrap" || action === "recover") {
     // Check the namespaces first so a credential write cannot implicitly create a collection.
     stage = "storage verification";
