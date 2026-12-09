@@ -4,6 +4,14 @@ import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/features/auth/api";
 
 type Row = Record<string, unknown> & { _id: string };
+const nextStages: Record<string, string[]> = {
+  New: ["Qualified", "Lost"],
+  Qualified: ["Quote", "Lost"],
+  Quote: ["Follow-up", "Confirmed", "Lost"],
+  "Follow-up": ["Quote", "Confirmed", "Lost"],
+  Confirmed: ["Checked-in", "Lost"],
+  "Checked-in": ["Checked-out", "Lost"],
+};
 export function LiveOperationsPage({ kind }: { kind: "ownerships" | "units" | "enquiries" }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
@@ -279,6 +287,20 @@ export function LiveOperationsPage({ kind }: { kind: "ownerships" | "units" | "e
                   >
                     Qualify
                   </Button>
+                  {(nextStages[String(row["stage"])] ?? []).map((stage) => (
+                    <Button
+                      key={stage}
+                      variant="outline"
+                      onClick={() =>
+                        void mutate(`/staff/enquiries/${row._id}/transition`, "POST", {
+                          stage,
+                          reason: `Staff transition to ${stage}`,
+                        })
+                      }
+                    >
+                      {stage}
+                    </Button>
+                  ))}
                 </>
               )}
             </article>
