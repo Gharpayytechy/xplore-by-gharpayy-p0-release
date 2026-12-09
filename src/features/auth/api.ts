@@ -68,6 +68,15 @@ export const submitEnquiry = (payload: EnquiryRequest) =>
   api<EnquiryRecord>("/enquiries", "POST", payload);
 export const ownEnquiries = () =>
   api<{ enquiries: EnquiryRecord[]; hasMore: boolean }>("/enquiries");
+export function safeReturnUrl(value: string | null | undefined): string {
+  return value && value.startsWith("/") && !value.startsWith("//") ? value : "/account";
+}
+export function saveEnquiryDraft(draft: EnquiryRequest, returnTo: string) {
+  sessionStorage.setItem(
+    "xplore-enquiry-draft-v1",
+    JSON.stringify({ draft, returnTo: safeReturnUrl(returnTo) }),
+  );
+}
 
 export class ApiError extends Error {
   readonly status: number;
