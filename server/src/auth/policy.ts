@@ -23,7 +23,28 @@ export type Permission =
   | "units.view"
   | "units.create"
   | "units.edit"
-  | "units.archive";
+  | "units.archive"
+  | "enquiries.create"
+  | "enquiries.view"
+  | "enquiries.manage"
+  | "availability.manage"
+  | "availability.view"
+  | "rate_rules.manage"
+  | "rate_rules.view"
+  | "quotes.create"
+  | "quotes.view"
+  | "quotes.manage"
+  | "bookings.view"
+  | "bookings.manage"
+  | "finance.view"
+  | "finance.manage"
+  | "tasks.view"
+  | "tasks.manage"
+  | "cohorts.view"
+  | "cohorts.manage"
+  | "settings.view"
+  | "settings.manage"
+  | "reports.view";
 
 interface RolePolicy {
   portal: Portal;
@@ -31,7 +52,7 @@ interface RolePolicy {
 }
 
 const roles = {
-  Customer: { portal: "External", permissions: [] },
+  Customer: { portal: "External", permissions: ["enquiries.create", "enquiries.view"] },
   "Property Owner": { portal: "External", permissions: [] },
   "Super Admin": {
     portal: "Company",
@@ -59,9 +80,39 @@ const roles = {
       "units.create",
       "units.edit",
       "units.archive",
+      "enquiries.view",
+      "enquiries.manage",
+      "availability.view",
+      "availability.manage",
+      "rate_rules.view",
+      "rate_rules.manage",
+      "quotes.create",
+      "quotes.view",
+      "quotes.manage",
+      "bookings.view",
+      "bookings.manage",
+      "finance.view",
+      "finance.manage",
+      "tasks.view",
+      "tasks.manage",
+      "cohorts.view",
+      "cohorts.manage",
+      "settings.view",
+      "settings.manage",
+      "reports.view",
     ],
   },
-  Operator: { portal: "Company", permissions: ["properties.view", "ownership.view", "units.view"] },
+  Operator: {
+    portal: "Company",
+    permissions: [
+      "properties.view",
+      "ownership.view",
+      "units.view",
+      "enquiries.view",
+      "availability.view",
+      "rate_rules.view",
+    ],
+  },
   Manager: {
     portal: "Company",
     permissions: [
@@ -78,6 +129,26 @@ const roles = {
       "units.create",
       "units.edit",
       "units.archive",
+      "enquiries.view",
+      "enquiries.manage",
+      "availability.view",
+      "availability.manage",
+      "rate_rules.view",
+      "rate_rules.manage",
+      "quotes.create",
+      "quotes.view",
+      "quotes.manage",
+      "bookings.view",
+      "bookings.manage",
+      "finance.view",
+      "finance.manage",
+      "tasks.view",
+      "tasks.manage",
+      "cohorts.view",
+      "cohorts.manage",
+      "settings.view",
+      "settings.manage",
+      "reports.view",
     ],
   },
   Reviewer: {
@@ -88,6 +159,11 @@ const roles = {
       "ownership.view",
       "ownership.review",
       "units.view",
+      "enquiries.view",
+      "availability.view",
+      "rate_rules.view",
+      "quotes.view",
+      "bookings.view",
     ],
   },
 } satisfies Record<Role, RolePolicy>;

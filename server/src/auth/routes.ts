@@ -8,6 +8,7 @@ import {
   principal,
   requireAuthentication,
   requirePermission,
+  requireRole,
 } from "./middleware.ts";
 import {
   canUsePortal,
@@ -17,8 +18,9 @@ import {
   type Permission,
 } from "./policy.ts";
 import { assertAuthStorage } from "./storage.ts";
-import { authModels, type Portal, type Purpose, type Session, type User } from "./models.ts";
-import { propertyModels } from "../property/models.ts";
+import { type Portal, type Purpose, type Session, type User } from "./models.ts";
+import { allModels } from "../database/all-models.ts";
+import { offerSnapshotSchema, invoiceIssuerSchema } from "../finance/schemas.ts";
 import {
   day,
   details,
@@ -63,6 +65,11 @@ const routePaths = [
   "/properties/:id",
   "/properties/:id/:action",
   "/units",
+  "/enquiries",
+  "/availability",
+  "/rate-rules",
+  "/quotes",
+  "/bookings",
 ];
 
 function input<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -139,10 +146,7 @@ export function createAuthRouter(
   );
   const attempts = new Map<string, { until: number; count: number }>();
   let dummyHash: Promise<string> | undefined;
-  const registries = new WeakMap<
-    Connection,
-    ReturnType<typeof authModels> & ReturnType<typeof propertyModels>
-  >();
+  const registries = new WeakMap<Connection, ReturnType<typeof allModels>>();
 
   async function database() {
     const connection = getConnection();
@@ -155,7 +159,7 @@ export function createAuthRouter(
     }
     let models = registries.get(connection);
     if (!models) {
-      models = { ...authModels(connection, manifest), ...propertyModels(connection, manifest) };
+      models = allModels(connection, manifest);
       registries.set(connection, models);
     }
     return { connection, ...models };
@@ -302,6 +306,7 @@ export function createAuthRouter(
     return current(await database(), filter);
   }
   const authenticatePortal = requireAuthentication(routePortal, resolve);
+  const authenticateExternal = requireAuthentication("External", resolve);
   const authenticateCompany = requireAuthentication("Company", resolve);
   async function auditDenial(res: Response, user: User, fields: string[]) {
     try {
@@ -1012,6 +1017,1648 @@ export function createAuthRouter(
         .lean();
       if (!updated) throw new HttpError("NOT_FOUND");
       sendData(res, updated);
+    },
+  );
+
+  const enquiryBody = z
+    .strictObject({
+      kind: z.enum(["Stay", "VirtualTour", "InPersonTour", "Corporate", "Relocation", "Owner"]),
+      alias: z.string().trim().min(1).max(120),
+      channel: z.enum(["Staff", "Web"]),
+      consent: z.strictObject({
+        state: z.enum(["Unknown", "Recorded", "Declined"]),
+        recordedAt: z.coerce.date().optional(),
+        noticeVersion: z.string().max(40).optional(),
+      }),
+      contact: z
+        .strictObject({
+          name: z.string().max(120).optional(),
+          phoneE164: z.string().max(30).optional(),
+        })
+        .optional(),
+      preferences: z.record(z.string(), z.unknown()).optional(),
+      intakeKeyDigest: z.string().max(128).optional(),
+      intakePayloadDigest: z.string().max(128).optional(),
+    })
+    .superRefine((value, ctx) => {
+      if (
+        value.channel === "Web" &&
+        value.consent.state === "Recorded" &&
+        (!value.consent.recordedAt || !value.consent.noticeVersion)
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["consent"],
+          message: "Consent evidence is required.",
+        });
+    });
+  const listQuery = z.object({
+    page: z.coerce.number().int().min(1).max(1000).default(1),
+    stage: z.string().optional(),
+    search: z.string().max(80).optional(),
+  });
+
+  router.post("/enquiries", authenticateExternal, async (req, res) => {
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    const auth = authenticated(res);
+    if (!hasPermission(principal(auth), "enquiries.create")) throw new HttpError("FORBIDDEN");
+    const payload = input(enquiryBody, req.body);
+    const db = (await database()) as any;
+    const duplicate = payload.intakeKeyDigest
+      ? await db.enquiries.findOne({ intakeKeyDigest: payload.intakeKeyDigest })
+      : null;
+    if (duplicate) {
+      if (duplicate.intakePayloadDigest !== payload.intakePayloadDigest)
+        throw new HttpError("CONFLICT");
+      return sendData(res, duplicate);
+    }
+    const [created] = await db.enquiries.create([
+      {
+        ...payload,
+        customerUserId: auth.user._id,
+        consent: payload.consent,
+        stage: "New",
+        archived: false,
+      },
+    ]);
+    sendData(res, created);
+  });
+  router.get("/enquiries", authenticateExternal, async (req, res) => {
+    const auth = authenticated(res);
+    const actor = principal(auth);
+    if (!hasPermission(actor, "enquiries.view")) throw new HttpError("FORBIDDEN");
+    const query = input(listQuery, req.query);
+    const db = (await database()) as any;
+    const filter: any = { archived: false };
+    if (actor.role === "Customer") filter.customerUserId = auth.user._id;
+    if (query.stage) filter.stage = query.stage;
+    const rows = await db.enquiries
+      .find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((query.page - 1) * 25)
+      .limit(26)
+      .lean();
+    sendData(res, { enquiries: rows.slice(0, 25), hasMore: rows.length > 25 });
+  });
+  router.post(
+    "/availability",
+    authenticateCompany,
+    permit("availability.manage"),
+    async (req, res) => {
+      const payload = input(
+        z.strictObject({
+          unitId: idInput,
+          day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          state: z.enum(["Confirmed", "Unknown", "Blocked"]),
+          capacity: z.number().int().min(0),
+          reservedCount: z.number().int().min(0),
+          reason: z.string().max(500).optional(),
+        }),
+        req.body,
+      );
+      if (
+        payload.reservedCount > payload.capacity ||
+        (payload.state !== "Confirmed" && payload.reservedCount !== 0)
+      )
+        throw new HttpError("INVALID_BODY");
+      const db = (await database()) as any;
+      const [row] = await db.availability.findOneAndUpdate(
+        { unitId: payload.unitId, day: payload.day },
+        {
+          $set: payload,
+          $setOnInsert: { createdAt: new Date(), revision: 1 },
+          $currentDate: { updatedAt: true },
+        },
+        { upsert: true, returnDocument: "after" },
+      );
+      await db.audit_events.create({
+        requestId: res.locals.requestId,
+        actorUserId: authenticated(res).user._id,
+        action: "availability.update",
+        entityType: "availability",
+        entityId: row._id,
+        outcome: "Succeeded",
+      });
+      sendData(res, row);
+    },
+  );
+  router.post("/rate-rules", authenticateCompany, permit("rate_rules.manage"), async (req, res) => {
+    const payload = input(
+      z.strictObject({
+        unitId: idInput,
+        from: z.string(),
+        to: z.string(),
+        validUntil: z.string(),
+        kind: z.enum(["Base", "Weekday", "Weekend", "Seasonal"]),
+        nightlyPaise: z.coerce.bigint().nonnegative().optional(),
+        packages: z
+          .array(
+            z.strictObject({
+              nights: z.number().int(),
+              amountPaise: z.coerce.bigint().nonnegative(),
+            }),
+          )
+          .default([]),
+        depositPaise: z.coerce.bigint().nonnegative(),
+        maintenancePaise: z.coerce.bigint().nonnegative(),
+        foodPaise: z.coerce.bigint().nonnegative(),
+        feesPaise: z.coerce.bigint().nonnegative(),
+        maxDiscountPaise: z.coerce.bigint().nonnegative(),
+        source: z.string().max(200),
+      }),
+      req.body,
+    );
+    if (!(payload.from < payload.to && payload.to <= payload.validUntil))
+      throw new HttpError("INVALID_BODY");
+    const db = (await database()) as any;
+    const overlap = await db.rate_rules.findOne({
+      unitId: payload.unitId,
+      archived: false,
+      kind: payload.kind,
+      from: { $lt: payload.to },
+      to: { $gt: payload.from },
+    });
+    if (overlap) throw new HttpError("CONFLICT");
+    const [row] = await db.rate_rules.create([{ ...payload, archived: false, revision: 1 }]);
+    await db.audit_events.create({
+      requestId: res.locals.requestId,
+      actorUserId: authenticated(res).user._id,
+      action: "rate_rule.create",
+      entityType: "rate_rules",
+      entityId: row._id,
+      outcome: "Succeeded",
+    });
+    sendData(res, row);
+  });
+  const transition = z.enum([
+    "New",
+    "Qualified",
+    "Quote",
+    "Follow-up",
+    "Confirmed",
+    "Checked-in",
+    "Checked-out",
+    "Lost",
+  ]);
+  const transitionMap: Record<string, string[]> = {
+    New: ["Qualified", "Lost"],
+    Qualified: ["Quote", "Follow-up", "Lost"],
+    Quote: ["Follow-up", "Confirmed", "Lost"],
+    "Follow-up": ["Quote", "Confirmed", "Lost"],
+    Confirmed: ["Checked-in", "Lost"],
+    "Checked-in": ["Checked-out"],
+    "Checked-out": [],
+    Lost: [],
+  };
+  router.get("/staff/enquiries", authenticateCompany, async (req, res) => {
+    const auth = authenticated(res);
+    const actor = principal(auth);
+    if (!hasPermission(actor, "enquiries.view")) throw new HttpError("FORBIDDEN");
+    const query = input(
+      listQuery.extend({ assigneeId: idInput.optional(), kind: z.string().optional() }),
+      req.query,
+    );
+    const db = (await database()) as any;
+    const filter: any = {
+      archived: false,
+      ...(query.stage && { stage: query.stage }),
+      ...(query.assigneeId && { assigneeId: query.assigneeId }),
+      ...(query.kind && { kind: query.kind }),
+    };
+    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
+    const rows = await db.enquiries
+      .find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((query.page - 1) * 25)
+      .limit(26)
+      .lean();
+    if (actor.role === "Reviewer")
+      rows.forEach((row: any) => {
+        delete row.contact;
+        delete row.preferences;
+        delete row.customerUserId;
+      });
+    sendData(res, { enquiries: rows.slice(0, 25), hasMore: rows.length > 25 });
+  });
+  router.get("/staff/enquiries/:id", authenticateCompany, async (req, res) => {
+    const auth = authenticated(res);
+    const actor = principal(auth);
+    if (!hasPermission(actor, "enquiries.view")) throw new HttpError("FORBIDDEN");
+    const db = (await database()) as any;
+    const filter: any = { _id: req.params.id, archived: false };
+    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
+    const row = await db.enquiries.findOne(filter).lean();
+    if (!row) throw new HttpError("NOT_FOUND");
+    if (actor.role === "Reviewer") {
+      delete row.contact;
+      delete row.preferences;
+      delete row.customerUserId;
+    }
+    sendData(res, row);
+  });
+  router.patch("/staff/enquiries/:id", authenticateCompany, async (req, res) => {
+    const auth = authenticated(res);
+    const actor = principal(auth);
+    if (!hasPermission(actor, "enquiries.manage")) throw new HttpError("FORBIDDEN");
+    const changes = input(
+      z.strictObject({
+        alias: z.string().max(120).optional(),
+        assigneeId: idInput.nullable().optional(),
+        propertyId: idInput.nullable().optional(),
+        reason: z.string().max(500).optional(),
+      }),
+      req.body,
+    );
+    const db = (await database()) as any;
+    const filter: any = { _id: req.params.id, archived: false };
+    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
+    const row = await db.enquiries
+      .findOneAndUpdate(
+        filter,
+        { $set: changes, $inc: { revision: 1 }, $currentDate: { updatedAt: true } },
+        { returnDocument: "after" },
+      )
+      .lean();
+    if (!row) throw new HttpError("NOT_FOUND");
+    await db.audit_events.create({
+      requestId: res.locals.requestId,
+      actorUserId: authenticated(res).user._id,
+      action: "enquiry.update",
+      entityType: "enquiries",
+      entityId: row._id,
+      outcome: "Succeeded",
+    });
+    sendData(res, row);
+  });
+  router.post("/staff/enquiries/:id/transition", authenticateCompany, async (req, res) => {
+    const auth = authenticated(res);
+    const actor = principal(auth);
+    if (!hasPermission(actor, "enquiries.manage")) throw new HttpError("FORBIDDEN");
+    const payload = input(
+      z.strictObject({ stage: transition, reason: z.string().max(500).optional() }),
+      req.body,
+    );
+    const db = (await database()) as any;
+    const filter: any = { _id: req.params.id, archived: false };
+    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
+    const current = await db.enquiries.findOne(filter).lean();
+    if (!current || !transitionMap[current.stage]?.includes(payload.stage))
+      throw new HttpError("CONFLICT");
+    const row = await db.enquiries
+      .findOneAndUpdate(
+        filter,
+        { $set: payload, $inc: { revision: 1 }, $currentDate: { updatedAt: true } },
+        { returnDocument: "after" },
+      )
+      .lean();
+    sendData(res, row);
+  });
+  router.get(
+    "/availability",
+    authenticateCompany,
+    permit("availability.view"),
+    async (req, res) => {
+      const q = input(z.object({ unitId: idInput, from: z.string(), to: z.string() }), req.query);
+      if (q.from >= q.to) throw new HttpError("INVALID_BODY");
+      const db = (await database()) as any;
+      sendData(
+        res,
+        await db.availability
+          .find({ unitId: q.unitId, day: { $gte: q.from, $lt: q.to } })
+          .sort({ day: 1 })
+          .lean(),
+      );
+    },
+  );
+  router.post(
+    "/availability/range",
+    authenticateCompany,
+    permit("availability.manage"),
+    async (req, res) => {
+      const p = input(
+        z.strictObject({
+          unitId: idInput,
+          from: z.string(),
+          to: z.string(),
+          state: z.enum(["Confirmed", "Unknown", "Blocked"]),
+          capacity: z.number().int().min(0),
+          reason: z.string().max(500).optional(),
+        }),
+        req.body,
+      );
+      if (p.from >= p.to || (p.state !== "Confirmed" && p.capacity !== 0))
+        throw new HttpError("INVALID_BODY");
+      const db = (await database()) as any;
+      const rows: any[] = [];
+      for (
+        let d = new Date(`${p.from}T00:00:00Z`);
+        d < new Date(`${p.to}T00:00:00Z`);
+        d.setUTCDate(d.getUTCDate() + 1)
+      ) {
+        const dayValue = d.toISOString().slice(0, 10);
+        const existing = await db.availability.findOne({ unitId: p.unitId, day: dayValue });
+        if (existing?.reservedCount > p.capacity) throw new HttpError("CONFLICT");
+        rows.push(
+          await db.availability
+            .findOneAndUpdate(
+              { unitId: p.unitId, day: dayValue },
+              {
+                $set: {
+                  state: p.state,
+                  capacity: p.capacity,
+                  reservedCount: existing?.reservedCount ?? 0,
+                  reason: p.reason,
+                },
+                $setOnInsert: { createdAt: new Date(), revision: 1 },
+                $currentDate: { updatedAt: true },
+              },
+              { upsert: true, returnDocument: "after" },
+            )
+            .lean(),
+        );
+      }
+      sendData(res, rows);
+    },
+  );
+  router.get("/rate-rules", authenticateCompany, permit("rate_rules.view"), async (req, res) => {
+    const q = input(
+      z.object({
+        unitId: idInput.optional(),
+        kind: z.string().optional(),
+        page: z.coerce.number().int().min(1).default(1),
+      }),
+      req.query,
+    );
+    const db = (await database()) as any;
+    sendData(
+      res,
+      await db.rate_rules
+        .find({
+          archived: false,
+          ...(q.unitId && { unitId: q.unitId }),
+          ...(q.kind && { kind: q.kind }),
+        })
+        .sort({ from: 1 })
+        .skip((q.page - 1) * 25)
+        .limit(25)
+        .lean(),
+    );
+  });
+  router.post(
+    "/rate-rules/:id/approve",
+    authenticateCompany,
+    permit("rate_rules.manage"),
+    async (req, res) => {
+      const auth = authenticated(res);
+      const db = (await database()) as any;
+      const row = await db.rate_rules
+        .findOneAndUpdate(
+          { _id: req.params.id, archived: false, approvedAt: { $exists: false } },
+          {
+            $set: { approvedBy: auth.user._id, approvedAt: new Date() },
+            $inc: { revision: 1 },
+            $currentDate: { updatedAt: true },
+          },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!row) throw new HttpError("CONFLICT");
+      await db.audit_events.create([
+        {
+          requestId: res.locals.requestId,
+          actorUserId: authenticated(res).user._id,
+          action: "rate_rule.approve",
+          entityType: "rate_rules",
+          entityId: row._id,
+          outcome: "Succeeded",
+        },
+      ]);
+      sendData(res, row);
+    },
+  );
+  router.get(
+    "/rate-rules/calculate",
+    authenticateCompany,
+    permit("rate_rules.view"),
+    async (req, res) => {
+      const q = input(
+        z.object({
+          unitId: idInput,
+          day: z.string(),
+          nights: z.coerce.number().int().min(1).max(28),
+        }),
+        req.query,
+      );
+      const db = (await database()) as any;
+      const rules = await db.rate_rules
+        .find({
+          unitId: q.unitId,
+          archived: false,
+          approvedAt: { $exists: true },
+          from: { $lte: q.day },
+          to: { $gt: q.day },
+        })
+        .lean();
+      if (!rules.length) throw new HttpError("NOT_FOUND");
+      const base = rules.find((r: any) => r.kind === "Base");
+      const selected = rules.find((r: any) => r.kind === "Seasonal") ?? base;
+      if (!selected) throw new HttpError("NOT_FOUND");
+      const amount =
+        selected.packages?.find((p: any) => p.nights === q.nights)?.amountPaise ??
+        selected.nightlyPaise * BigInt(q.nights);
+      sendData(res, { rateRuleId: selected._id, amountPaise: amount.toString(), nights: q.nights });
+    },
+  );
+  async function nextNumber(db: any, series: string, tx: any) {
+    const row = await db.counters.findOneAndUpdate(
+      { series },
+      {
+        $inc: { value: 1 },
+        $setOnInsert: { createdAt: new Date(), updatedAt: new Date(), revision: 1 },
+      },
+      { upsert: true, returnDocument: "after", session: tx },
+    );
+    return row.value;
+  }
+  router.post("/quotes", authenticateCompany, permit("quotes.create"), async (req, res) => {
+    const p = input(
+      z.strictObject({
+        enquiryId: idInput,
+        unitId: idInput,
+        checkIn: z.string(),
+        checkOut: z.string(),
+        quantity: z.number().int().min(1),
+        expiresAt: z.coerce.date(),
+        snapshot: z.record(z.string(), z.unknown()),
+      }),
+      req.body,
+    );
+    const db = (await database()) as any;
+    const row = await db.connection.transaction(async (tx: any) => {
+      const n = await nextNumber(db, "quote", tx);
+      const [created] = await db.quotes.create(
+        [{ ...p, seriesNumber: n, version: 1, archived: false, status: "Draft", revision: 1 }],
+        { session: tx },
+      );
+      await db.audit_events.create(
+        [
+          {
+            requestId: res.locals.requestId,
+            actorUserId: authenticated(res).user._id,
+            action: "quote.create",
+            entityType: "quotes",
+            entityId: created._id,
+            outcome: "Succeeded",
+          },
+        ],
+        { session: tx },
+      );
+      return created;
+    });
+    sendData(res, row);
+  });
+  router.get("/quotes", authenticateCompany, permit("quotes.view"), async (_req, res) => {
+    const db = (await database()) as any;
+    sendData(
+      res,
+      await db.quotes.find({ archived: false }).sort({ createdAt: -1 }).limit(100).lean(),
+    );
+  });
+  router.post(
+    "/quotes/:id/approve",
+    authenticateCompany,
+    permit("quotes.manage"),
+    async (req, res) => {
+      const auth = authenticated(res);
+      const db = (await database()) as any;
+      const row = await db.quotes
+        .findOneAndUpdate(
+          { _id: req.params.id, status: "Draft", archived: false, expiresAt: { $gt: new Date() } },
+          {
+            $set: { status: "Approved", approvedBy: auth.user._id, approvedAt: new Date() },
+            $inc: { revision: 1 },
+            $currentDate: { updatedAt: true },
+          },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!row) throw new HttpError("CONFLICT");
+      sendData(res, row);
+    },
+  );
+  async function reserveDates(
+    db: any,
+    tx: any,
+    unitId: string,
+    from: string,
+    to: string,
+    quantity: number,
+    excludeBookingId?: unknown,
+  ) {
+    const unit = await db.units.findById(unitId).session(tx).lean();
+    if (!unit || unit.archived || (unit.kind === "Bed" && !unit.parentUnitId))
+      throw new HttpError("CONFLICT");
+    const related = [unit._id, ...(unit.parentUnitId ? [unit.parentUnitId] : [])];
+    const siblingBeds = await db.units
+      .find({ parentUnitId: unit._id, archived: false })
+      .session(tx)
+      .lean();
+    if (unit.kind === "Room" && siblingBeds.some((bed: any) => bed.kind !== "Bed"))
+      throw new HttpError("CONFLICT");
+    related.push(...siblingBeds.map((bed: any) => bed._id));
+    const days: string[] = [];
+    for (
+      let d = new Date(`${from}T00:00:00Z`);
+      d < new Date(`${to}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + 1)
+    )
+      days.push(d.toISOString().slice(0, 10));
+    const cells = await db.availability
+      .find({ unitId, day: { $in: days }, state: "Confirmed" })
+      .session(tx)
+      .lean();
+    if (
+      cells.length !== days.length ||
+      cells.some((c: any) => c.reservedCount + quantity > c.capacity)
+    )
+      throw new HttpError("CONFLICT");
+    const overlap = await db.bookings
+      .findOne({
+        unitId: { $in: related },
+        status: { $in: ["Confirmed", "Checked-in"] },
+        checkIn: { $lt: to },
+        checkOut: { $gt: from },
+        ...(excludeBookingId ? { _id: { $ne: excludeBookingId } } : {}),
+      })
+      .session(tx)
+      .lean();
+    if (overlap) throw new HttpError("CONFLICT");
+    for (const cell of cells) {
+      const updated = await db.availability.updateOne(
+        { _id: cell._id, reservedCount: cell.reservedCount },
+        { $inc: { reservedCount: quantity, revision: 1 }, $currentDate: { updatedAt: true } },
+        { session: tx },
+      );
+      if (!updated.modifiedCount) throw new HttpError("CONFLICT");
+    }
+  }
+  router.post("/bookings", authenticateCompany, permit("bookings.manage"), async (req, res) => {
+    const p = input(z.strictObject({ quoteId: idInput }), req.body);
+    const db = (await database()) as any;
+    const row = await db.connection.transaction(async (tx: any) => {
+      const quote = await db.quotes
+        .findOne({ _id: p.quoteId, status: "Approved", expiresAt: { $gt: new Date() } })
+        .session(tx)
+        .lean();
+      if (!quote) throw new HttpError("CONFLICT");
+      const existing = await db.bookings
+        .findOne({ quoteId: quote._id, status: { $ne: "Cancelled" } })
+        .session(tx);
+      if (existing) throw new HttpError("CONFLICT");
+      await reserveDates(db, tx, quote.unitId, quote.checkIn, quote.checkOut, quote.quantity);
+      const [created] = await db.bookings.create(
+        [
+          {
+            enquiryId: quote.enquiryId,
+            quoteId: quote._id,
+            unitId: quote.unitId,
+            checkIn: quote.checkIn,
+            checkOut: quote.checkOut,
+            quantity: quote.quantity,
+            status: "Confirmed",
+            archived: false,
+            revision: 1,
+          },
+        ],
+        { session: tx },
+      );
+      await db.audit_events.create(
+        [
+          {
+            requestId: res.locals.requestId,
+            actorUserId: authenticated(res).user._id,
+            action: "booking.create",
+            entityType: "bookings",
+            entityId: created._id,
+            outcome: "Succeeded",
+          },
+        ],
+        { session: tx },
+      );
+      return created;
+    });
+    sendData(res, row);
+  });
+  router.get("/bookings", authenticateCompany, permit("bookings.view"), async (_req, res) => {
+    const db = (await database()) as any;
+    sendData(res, await db.bookings.find({ archived: false }).sort({ checkIn: 1 }).lean());
+  });
+  const invoicePayload = z.strictObject({
+    quoteId: idInput,
+    bookingId: idInput.optional(),
+    kind: z.enum(["Invoice", "Pro forma"]),
+    documentDate: z.string(),
+    dueDate: z.string(),
+    issuer: invoiceIssuerSchema,
+  });
+  router.post("/invoices", authenticateCompany, permit("finance.manage"), async (req, res) => {
+    const payload = input(invoicePayload, req.body);
+    const db = (await database()) as any;
+    const row = await db.connection.transaction(async (tx: any) => {
+      const quote = await db.quotes
+        .findOne({ _id: payload.quoteId, status: "Approved", expiresAt: { $gt: new Date() } })
+        .session(tx)
+        .lean();
+      if (
+        !quote ||
+        (payload.bookingId && !(await db.bookings.exists({ _id: payload.bookingId }).session(tx)))
+      )
+        throw new HttpError("CONFLICT");
+      if (!quote) throw new HttpError("CONFLICT");
+      const snapshot = input(offerSnapshotSchema, quote.snapshot);
+      const [created] = await db.invoices.create(
+        [
+          {
+            ...payload,
+            snapshot,
+            status: "Draft",
+            revision: 1,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        ],
+        { session: tx },
+      );
+      await db.audit_events.create(
+        [
+          {
+            requestId: res.locals.requestId,
+            actorUserId: authenticated(res).user._id,
+            action: "invoice.create",
+            entityType: "invoices",
+            entityId: created._id,
+            outcome: "Succeeded",
+          },
+        ],
+        { session: tx },
+      );
+      return created;
+    });
+    sendData(res, row);
+  });
+  router.get("/invoices", authenticateCompany, permit("finance.view"), async (_req, res) => {
+    const db = (await database()) as any;
+    sendData(res, await db.invoices.find({}).sort({ documentDate: -1 }).lean());
+  });
+  router.get("/invoices/:id", authenticateCompany, permit("finance.view"), async (req, res) => {
+    const db = (await database()) as any;
+    const invoice = await db.invoices.findById(req.params.id).lean();
+    if (!invoice) throw new HttpError("NOT_FOUND");
+    const ledger = await db.payments.aggregate([
+      { $match: { invoiceId: invoice._id } },
+      {
+        $group: {
+          _id: "$kind",
+          charge: { $sum: "$chargePaise" },
+          deposit: { $sum: "$depositPaise" },
+        },
+      },
+    ]);
+    const sum = (kind: string, field: string) =>
+      BigInt(ledger.find((x: any) => x._id === kind)?.[field] ?? 0);
+    const collected = sum("Collection", "charge");
+    const refunded = sum("Refund", "charge");
+    const heldDeposit = sum("Collection", "deposit") - sum("Refund", "deposit");
+    sendData(res, {
+      invoice,
+      ledger,
+      outstandingPaise: (
+        BigInt(invoice.snapshot.totalPaise ?? 0) -
+        collected +
+        refunded
+      ).toString(),
+      heldDepositPaise: heldDeposit.toString(),
+    });
+  });
+  router.patch("/invoices/:id", authenticateCompany, permit("finance.manage"), async (req, res) => {
+    const payload = input(
+      z.strictObject({
+        dueDate: z.string().optional(),
+        issuer: z.record(z.string(), z.unknown()).optional(),
+        snapshot: z.record(z.string(), z.unknown()).optional(),
+      }),
+      req.body,
+    );
+    const db = (await database()) as any;
+    const row = await db.invoices
+      .findOneAndUpdate(
+        { _id: req.params.id, status: "Draft" },
+        { $set: payload, $inc: { revision: 1 }, $currentDate: { updatedAt: true } },
+        { returnDocument: "after" },
+      )
+      .lean();
+    if (!row) throw new HttpError("CONFLICT");
+    sendData(res, row);
+  });
+  router.post(
+    "/invoices/:id/issue",
+    authenticateCompany,
+    permit("finance.manage"),
+    async (req, res) => {
+      const db = (await database()) as any;
+      const row = await db.connection.transaction(async (tx: any) => {
+        const invoice = await db.invoices
+          .findOne({ _id: req.params.id, status: "Draft" })
+          .session(tx)
+          .lean();
+        if (!invoice) throw new HttpError("CONFLICT");
+        const n = await nextNumber(db, invoice.kind === "Invoice" ? "invoice" : "proforma", tx);
+        const updated = await db.invoices
+          .findOneAndUpdate(
+            { _id: invoice._id, status: "Draft" },
+            {
+              $set: {
+                status: "Issued",
+                number: `${invoice.kind === "Invoice" ? "INV" : "PRO"}-${n}`,
+                issuedAt: new Date(),
+              },
+              $inc: { revision: 1 },
+            },
+            { returnDocument: "after", session: tx },
+          )
+          .lean();
+        await db.audit_events.create(
+          [
+            {
+              requestId: res.locals.requestId,
+              actorUserId: authenticated(res).user._id,
+              action: "invoice.issue",
+              entityType: "invoices",
+              entityId: invoice._id,
+              outcome: "Succeeded",
+            },
+          ],
+          { session: tx },
+        );
+        return updated;
+      });
+      sendData(res, row);
+    },
+  );
+  router.post(
+    "/invoices/:id/void",
+    authenticateCompany,
+    permit("finance.manage"),
+    async (req, res) => {
+      const p = input(z.strictObject({ reason: z.string().min(1).max(500) }), req.body);
+      const db = (await database()) as any;
+      const current = await db.invoices.findOne({ _id: req.params.id, status: "Issued" }).lean();
+      if (!current) throw new HttpError("CONFLICT");
+      const ledger = await db.payments.aggregate([
+        { $match: { invoiceId: current._id } },
+        {
+          $group: {
+            _id: "$kind",
+            charge: { $sum: "$chargePaise" },
+            deposit: { $sum: "$depositPaise" },
+          },
+        },
+      ]);
+      const positive = ledger
+        .filter((x: any) => x._id === "Collection")
+        .reduce((n: bigint, x: any) => n + BigInt(x.charge) + BigInt(x.deposit), 0n);
+      const refunded = ledger
+        .filter((x: any) => x._id === "Refund")
+        .reduce((n: bigint, x: any) => n + BigInt(x.charge) + BigInt(x.deposit), 0n);
+      if (positive > refunded) throw new HttpError("CONFLICT");
+      const row = await db.invoices
+        .findOneAndUpdate(
+          { _id: req.params.id, status: "Issued" },
+          {
+            $set: { status: "Void", voidedAt: new Date(), voidReason: p.reason },
+            $inc: { revision: 1 },
+          },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!row) throw new HttpError("CONFLICT");
+      await db.audit_events.create({
+        requestId: res.locals.requestId,
+        actorUserId: authenticated(res).user._id,
+        action: "invoice.void",
+        entityType: "invoices",
+        entityId: row._id,
+        outcome: "Succeeded",
+      });
+      sendData(res, row);
+    },
+  );
+  const paymentPayload = z.strictObject({
+    invoiceId: idInput,
+    kind: z.enum(["Collection", "Refund", "Credit"]),
+    chargePaise: z.coerce.bigint().nonnegative(),
+    depositPaise: z.coerce.bigint().nonnegative(),
+    method: z.enum(["Cash record", "Bank record", "Other record"]).optional(),
+    reference: z.string().max(200).optional(),
+    referenceKey: z.string().max(200).optional(),
+    reason: z.string().max(500).optional(),
+    originalPaymentId: idInput.optional(),
+  });
+  router.post("/payments", authenticateCompany, permit("finance.manage"), async (req, res) => {
+    const payload = input(paymentPayload, req.body);
+    const db = (await database()) as any;
+    const row = await db.connection.transaction(async (tx: any) => {
+      const invoice = await db.invoices
+        .findOne({ _id: payload.invoiceId, status: "Issued" })
+        .session(tx)
+        .lean();
+      if (!invoice) throw new HttpError("CONFLICT");
+      if (payload.referenceKey && payload.method) {
+        const prior = await db.payments
+          .findOne({
+            method: payload.method,
+            kind: payload.kind,
+            referenceKey: payload.referenceKey,
+          })
+          .session(tx)
+          .lean();
+        if (prior) return prior;
+      }
+      const totals = await db.payments
+        .aggregate([
+          { $match: { invoiceId: invoice._id } },
+          {
+            $group: {
+              _id: "$kind",
+              charge: { $sum: "$chargePaise" },
+              deposit: { $sum: "$depositPaise" },
+            },
+          },
+        ])
+        .session(tx);
+      const collected = totals.find((x: any) => x._id === "Collection");
+      const refunds = totals.find((x: any) => x._id === "Refund");
+      if (
+        payload.kind === "Collection" &&
+        BigInt(collected?.charge ?? 0) + payload.chargePaise >
+          BigInt(invoice.snapshot.totalPaise ?? 0)
+      )
+        throw new HttpError("CONFLICT");
+      if (payload.kind === "Refund" && payload.originalPaymentId === undefined)
+        throw new HttpError("INVALID_BODY");
+      const collectedCharge = BigInt(collected?.charge ?? 0);
+      const collectedDeposit = BigInt(collected?.deposit ?? 0);
+      const refundedCharge = BigInt(refunds?.charge ?? 0);
+      const refundedDeposit = BigInt(refunds?.deposit ?? 0);
+      if (
+        payload.kind === "Refund" &&
+        (payload.chargePaise > collectedCharge - refundedCharge ||
+          payload.depositPaise > collectedDeposit - refundedDeposit)
+      )
+        throw new HttpError("CONFLICT");
+      if (
+        payload.kind === "Credit" &&
+        payload.chargePaise >
+          BigInt(invoice.snapshot.totalPaise ?? 0) - collectedCharge + refundedCharge
+      )
+        throw new HttpError("CONFLICT");
+      const n = await nextNumber(
+        db,
+        payload.kind === "Refund" ? "refund" : payload.kind === "Credit" ? "credit" : "receipt",
+        tx,
+      );
+      const [created] = await db.payments.create(
+        [
+          {
+            ...payload,
+            recordedBy: authenticated(res).user._id,
+            number: `${payload.kind.toUpperCase()}-${n}`,
+            businessDate: new Date(),
+          },
+        ],
+        { session: tx },
+      );
+      await db.audit_events.create(
+        [
+          {
+            requestId: res.locals.requestId,
+            actorUserId: authenticated(res).user._id,
+            action: `payment.${payload.kind.toLowerCase()}`,
+            entityType: "payments",
+            entityId: created._id,
+            outcome: "Succeeded",
+          },
+        ],
+        { session: tx },
+      );
+      return created;
+    });
+    sendData(res, row);
+  });
+  router.get("/payments", authenticateCompany, permit("finance.view"), async (req, res) => {
+    const db = (await database()) as any;
+    sendData(
+      res,
+      await db.payments
+        .find({ ...(req.query.invoiceId ? { invoiceId: req.query.invoiceId } : {}) })
+        .sort({ businessDate: -1 })
+        .lean(),
+    );
+  });
+  const taskInput = z.strictObject({
+    title: z.string().min(1).max(200),
+    assigneeId: idInput.optional(),
+    enquiryId: idInput.optional(),
+    dueOn: z.string().optional(),
+    priority: z.enum(["Low", "Normal", "High", "Urgent"]),
+    reason: z.string().max(500).optional(),
+  });
+  router.post("/tasks", authenticateCompany, permit("tasks.manage"), async (req, res) => {
+    const p = input(taskInput, req.body);
+    const db = (await database()) as any;
+    const [row] = await db.tasks.create([
+      {
+        ...p,
+        status: "Open",
+        archived: false,
+        revision: 1,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ]);
+    await db.audit_events.create({
+      requestId: res.locals.requestId,
+      actorUserId: authenticated(res).user._id,
+      action: "task.create",
+      entityType: "tasks",
+      entityId: row._id,
+      outcome: "Succeeded",
+    });
+    sendData(res, row);
+  });
+  router.get("/tasks", authenticateCompany, permit("tasks.view"), async (_req, res) => {
+    const db = (await database()) as any;
+    sendData(res, await db.tasks.find({ archived: false }).sort({ dueOn: 1 }).lean());
+  });
+  router.patch("/tasks/:id", authenticateCompany, permit("tasks.manage"), async (req, res) => {
+    const p = input(taskInput.partial(), req.body);
+    const db = (await database()) as any;
+    const row = await db.tasks
+      .findOneAndUpdate(
+        { _id: req.params.id, archived: false },
+        { $set: p, $inc: { revision: 1 }, $currentDate: { updatedAt: true } },
+        { returnDocument: "after" },
+      )
+      .lean();
+    if (!row) throw new HttpError("NOT_FOUND");
+    await db.audit_events.create({
+      requestId: res.locals.requestId,
+      actorUserId: authenticated(res).user._id,
+      action: "task.update",
+      entityType: "tasks",
+      entityId: row._id,
+      outcome: "Succeeded",
+    });
+    sendData(res, row);
+  });
+  router.post("/tasks/:id/complete", authenticateCompany, async (req, res) => {
+    const auth = authenticated(res);
+    const db = (await database()) as any;
+    const row = await db.tasks
+      .findOneAndUpdate(
+        {
+          _id: req.params.id,
+          archived: false,
+          $or: [{ assigneeId: auth.user._id }, { assigneeId: { $exists: false } }],
+        },
+        { $set: { status: "Completed" }, $inc: { revision: 1 } },
+        { returnDocument: "after" },
+      )
+      .lean();
+    if (!row) throw new HttpError("FORBIDDEN");
+    await db.audit_events.create({
+      requestId: res.locals.requestId,
+      actorUserId: auth.user._id,
+      action: "task.complete",
+      entityType: "tasks",
+      entityId: row._id,
+      outcome: "Succeeded",
+    });
+    sendData(res, row);
+  });
+  router.post(
+    "/tasks/:id/archive",
+    authenticateCompany,
+    permit("tasks.manage"),
+    async (req, res) => {
+      const db = (await database()) as any;
+      const row = await db.tasks
+        .findOneAndUpdate(
+          { _id: req.params.id, archived: false },
+          { $set: { archived: true }, $inc: { revision: 1 } },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!row) throw new HttpError("NOT_FOUND");
+      await db.audit_events.create({
+        requestId: res.locals.requestId,
+        actorUserId: authenticated(res).user._id,
+        action: "task.archive",
+        entityType: "tasks",
+        entityId: row._id,
+        outcome: "Succeeded",
+      });
+      sendData(res, row);
+    },
+  );
+  const cohortInput = z.strictObject({
+    name: z.string().min(1).max(200),
+    employer: z.string().max(200),
+    propertyId: idInput,
+    quoteId: idInput,
+    checkIn: z.string(),
+    checkOut: z.string(),
+    members: z
+      .array(
+        z.strictObject({
+          name: z.string().min(1).max(160),
+          email: z.string().email().max(200).optional(),
+          allowancePaise: z.coerce.bigint().nonnegative().optional(),
+        }),
+      )
+      .max(100),
+    allowancePaise: z.coerce.bigint().nonnegative(),
+    funding: z.string().max(200),
+  });
+  router.post("/cohorts", authenticateCompany, permit("cohorts.manage"), async (req, res) => {
+    const p = input(cohortInput, req.body);
+    if (p.checkIn >= p.checkOut) throw new HttpError("INVALID_BODY");
+    const db = (await database()) as any;
+    if (
+      !(await db.quotes.exists({
+        _id: p.quoteId,
+        status: { $in: ["Approved", "Shared"] },
+        expiresAt: { $gt: new Date() },
+      }))
+    )
+      throw new HttpError("CONFLICT");
+    const [row] = await db.cohorts.create([
+      {
+        ...p,
+        approval: "Pending",
+        archived: false,
+        revision: 1,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    ]);
+    sendData(res, row);
+  });
+  router.patch("/cohorts/:id", authenticateCompany, permit("cohorts.manage"), async (req, res) => {
+    const p = input(cohortInput.partial(), req.body);
+    const db = (await database()) as any;
+    const row = await db.cohorts
+      .findOneAndUpdate(
+        { _id: req.params.id, approval: "Pending", archived: false },
+        { $set: p, $inc: { revision: 1 } },
+        { returnDocument: "after" },
+      )
+      .lean();
+    if (!row) throw new HttpError("CONFLICT");
+    await db.audit_events.create({
+      requestId: res.locals.requestId,
+      actorUserId: authenticated(res).user._id,
+      action: "cohort.update",
+      entityType: "cohorts",
+      entityId: row._id,
+      outcome: "Succeeded",
+    });
+    sendData(res, row);
+  });
+  router.get("/cohorts", authenticateCompany, permit("cohorts.view"), async (_req, res) => {
+    const db = (await database()) as any;
+    sendData(res, await db.cohorts.find({ archived: false }).sort({ checkIn: 1 }).lean());
+  });
+  router.post(
+    "/cohorts/:id/:decision",
+    authenticateCompany,
+    permit("cohorts.manage"),
+    async (req, res) => {
+      const decision = input(z.enum(["approve", "decline"]), req.params.decision);
+      const db = (await database()) as any;
+      if (decision === "approve") {
+        const cohort = await db.cohorts.findById(req.params.id).lean();
+        if (
+          !cohort ||
+          !(await db.quotes.exists({
+            _id: cohort.quoteId,
+            status: "Approved",
+            expiresAt: { $gt: new Date() },
+          }))
+        )
+          throw new HttpError("CONFLICT");
+      }
+      const row = await db.cohorts
+        .findOneAndUpdate(
+          { _id: req.params.id, archived: false },
+          {
+            $set: { approval: decision === "approve" ? "Approved" : "Declined" },
+            $inc: { revision: 1 },
+          },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!row) throw new HttpError("NOT_FOUND");
+      if (decision === "approve" || decision === "decline")
+        await db.audit_events.create({
+          requestId: res.locals.requestId,
+          actorUserId: authenticated(res).user._id,
+          action: `cohort.${decision}`,
+          entityType: "cohorts",
+          entityId: row._id,
+          outcome: "Succeeded",
+        });
+      sendData(res, row);
+    },
+  );
+  router.get("/settings", authenticateCompany, permit("settings.view"), async (_req, res) => {
+    const db = (await database()) as any;
+    sendData(res, await db.settings.findOne({ key: "operations" }).lean());
+  });
+  router.patch(
+    "/settings",
+    authenticateCompany,
+    requireRole(["Super Admin"], (res, auth, fields) => auditDenial(res, auth.user, fields)),
+    async (req, res) => {
+      const p = input(
+        z.strictObject({
+          zones: z.array(z.string().max(100)),
+          hours: z.strictObject({ open: z.string(), close: z.string() }),
+          routingPhone: z.string().max(40).optional(),
+          finance: z
+            .strictObject({
+              paymentInstruction: z.string().max(1000).optional(),
+              paymentVerified: z.boolean(),
+            })
+            .optional(),
+        }),
+        req.body,
+      );
+      const db = (await database()) as any;
+      const row = await db.settings
+        .findOneAndUpdate(
+          { key: "operations" },
+          {
+            $set: p,
+            $setOnInsert: { key: "operations", createdAt: new Date(), revision: 1 },
+            $currentDate: { updatedAt: true },
+          },
+          { upsert: true, returnDocument: "after" },
+        )
+        .lean();
+      await db.audit_events.create({
+        requestId: res.locals.requestId,
+        actorUserId: authenticated(res).user._id,
+        action: "settings.update",
+        entityType: "settings",
+        entityId: row._id,
+        outcome: "Succeeded",
+      });
+      sendData(res, row);
+    },
+  );
+  router.get("/reports/summary", authenticateCompany, permit("reports.view"), async (_req, res) => {
+    const db = (await database()) as any;
+    const [enquiries, bookings, tasks, cohorts] = await Promise.all([
+      db.enquiries.countDocuments({ archived: false }),
+      db.bookings.countDocuments({ archived: false, status: { $ne: "Cancelled" } }),
+      db.tasks.countDocuments({ archived: false, status: "Completed" }),
+      db.cohorts.countDocuments({ archived: false, approval: "Approved" }),
+    ]);
+    sendData(res, {
+      enquiries,
+      activeBookings: bookings,
+      completedTasks: tasks,
+      approvedCohorts: cohorts,
+    });
+  });
+  router.get("/reports/:kind", authenticateCompany, permit("reports.view"), async (req, res) => {
+    const q = input(
+      z.object({
+        from: z.string().optional(),
+        to: z.string().optional(),
+        format: z.enum(["json", "csv"]).default("json"),
+      }),
+      req.query,
+    );
+    const db = (await database()) as any;
+    const range =
+      q.from || q.to
+        ? {
+            createdAt: {
+              ...(q.from ? { $gte: new Date(q.from) } : {}),
+              ...(q.to ? { $lt: new Date(q.to) } : {}),
+            },
+          }
+        : {};
+    const kind = String(req.params.kind);
+    const source: Record<string, any> = {
+      enquiries: db.enquiries,
+      inventory: db.availability,
+      occupancy: db.bookings,
+      bookings: db.bookings,
+      finance: db.payments,
+      tasks: db.tasks,
+      cohorts: db.cohorts,
+    };
+    const model = source[kind];
+    if (!model) throw new HttpError("NOT_FOUND");
+    const rows = await model.find(range).lean();
+    const reportFields: Record<string, string[]> = {
+      enquiries: ["createdAt", "kind", "stage", "channel"],
+      inventory: ["day", "unitId", "state", "capacity", "reservedCount"],
+      occupancy: ["checkIn", "checkOut", "unitId", "quantity", "status"],
+      bookings: ["checkIn", "checkOut", "unitId", "quantity", "status"],
+      finance: ["businessDate", "invoiceId", "kind", "chargePaise", "depositPaise"],
+      tasks: ["createdAt", "title", "priority", "status", "dueOn"],
+      cohorts: ["createdAt", "name", "employer", "checkIn", "checkOut", "approval"],
+    };
+    const flattened = rows.map((row: any) =>
+      Object.fromEntries((reportFields[kind] ?? []).map((field) => [field, row[field] ?? null])),
+    );
+    let metrics: Record<string, unknown> = {};
+    if (kind === "enquiries") {
+      const qualified = rows.filter((r: any) =>
+        ["Qualified", "Quote", "Confirmed", "Checked-in", "Checked-out"].includes(r.stage),
+      ).length;
+      metrics = {
+        submitted: rows.length,
+        qualified,
+        conversionRate: rows.length ? qualified / rows.length : 0,
+      };
+    }
+    if (kind === "occupancy") {
+      const confirmed = rows
+        .filter((r: any) => ["Confirmed", "Checked-in"].includes(r.status))
+        .reduce((n: number, r: any) => n + Number(r.quantity ?? 0), 0);
+      metrics = {
+        activeBookings: confirmed,
+        occupiedUnits: new Set(
+          rows
+            .filter((r: any) => ["Confirmed", "Checked-in"].includes(r.status))
+            .map((r: any) => String(r.unitId)),
+        ).size,
+      };
+    }
+    if (kind === "finance") {
+      const collections = rows
+        .filter((r: any) => r.kind === "Collection")
+        .reduce((n: bigint, r: any) => n + BigInt(r.chargePaise ?? 0), 0n);
+      const refunds = rows
+        .filter((r: any) => r.kind === "Refund")
+        .reduce((n: bigint, r: any) => n + BigInt(r.chargePaise ?? 0), 0n);
+      const deposits = rows
+        .filter((r: any) => r.kind === "Collection")
+        .reduce((n: bigint, r: any) => n + BigInt(r.depositPaise ?? 0), 0n);
+      const returned = rows
+        .filter((r: any) => r.kind === "Refund")
+        .reduce((n: bigint, r: any) => n + BigInt(r.depositPaise ?? 0), 0n);
+      metrics = {
+        collectedPaise: collections.toString(),
+        refundedPaise: refunds.toString(),
+        outstandingPaise: (collections - refunds).toString(),
+        heldDepositsPaise: (deposits - returned).toString(),
+      };
+    }
+    if (q.format === "csv") {
+      const keys = reportFields[kind] ?? ["count"];
+      const safe = (value: unknown) => {
+        const text = typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
+        return /^[=+\-@]/.test(text) ? `'${text}` : `"${text.replaceAll('"', '""')}"`;
+      };
+      const csv = [
+        keys.join(","),
+        ...flattened.map((row: any) => keys.map((key) => safe(row[key])).join(",")),
+      ].join("\n");
+      res.type("text/csv").send(csv);
+      return;
+    }
+    sendData(res, {
+      kind,
+      from: q.from ?? null,
+      to: q.to ?? null,
+      rows,
+      count: rows.length,
+      metrics,
+    });
+  });
+  const appliedRate = z.strictObject({
+    rateRuleId: idInput,
+    from: z.string(),
+    to: z.string(),
+    kind: z.enum(["Base", "Weekday", "Weekend", "Seasonal"]),
+    amountPaise: z.coerce.bigint().nonnegative(),
+    packageNights: z.number().int().positive().optional(),
+    source: z.string().max(200),
+  });
+  const quoteLine = z.strictObject({
+    lineId: z.string().max(80),
+    label: z.string().max(200),
+    quantity: z.number().int().positive(),
+    unitPaise: z.coerce.bigint().nonnegative(),
+    taxBps: z.number().int().min(0).max(10000),
+    taxInclusive: z.boolean(),
+  });
+  void appliedRate;
+  void quoteLine;
+  /* legacy inline schema removed in favor of the shared contract
+  const legacyOfferSnapshot = z.strictObject({
+    alias: z.string().max(200),
+    propertyPublicId: z.string().max(120),
+    propertyName: z.string().max(200),
+    zone: z.string().max(120),
+    roomLabel: z.string().max(200),
+    guests: z.number().int().positive(),
+    basis: z.enum(["Nightly", "Package", "Custom"]),
+    appliedRates: z.array(appliedRate),
+    lines: z.array(quoteLine),
+    discountPaise: z.coerce.bigint().nonnegative(),
+    depositPaise: z.coerce.bigint().nonnegative(),
+    tokenPaise: z.coerce.bigint().nonnegative(),
+    netPaise: z.coerce.bigint().nonnegative(),
+    taxPaise: z.coerce.bigint().nonnegative(),
+    chargesPaise: z.coerce.bigint().nonnegative(),
+    totalPaise: z.coerce.bigint().nonnegative(),
+    balancePaise: z.coerce.bigint().nonnegative(),
+    terms: z.string().max(4000),
+    customApproved: z.boolean(),
+    cancellationTerms: z.string().max(2000).optional(),
+    extensionTerms: z.string().max(2000).optional(),
+    paymentInstruction: z.string().max(2000).optional(),
+    customReason: z.string().max(1000).optional(),
+  }); */
+  const offerSnapshot = offerSnapshotSchema;
+  router.patch("/quotes/:id", authenticateCompany, permit("quotes.create"), async (req, res) => {
+    const payload = input(
+      z.strictObject({ snapshot: offerSnapshot, expiresAt: z.coerce.date().optional() }),
+      req.body,
+    );
+    const db = (await database()) as any;
+    const row = await db.quotes
+      .findOneAndUpdate(
+        { _id: req.params.id, status: "Draft", archived: false },
+        { $set: payload, $inc: { revision: 1 }, $currentDate: { updatedAt: true } },
+        { returnDocument: "after" },
+      )
+      .lean();
+    if (!row) throw new HttpError("CONFLICT");
+    sendData(res, row);
+  });
+  router.get("/quotes/:id", authenticateCompany, permit("quotes.view"), async (req, res) => {
+    const db = (await database()) as any;
+    const row = await db.quotes.findOne({ _id: req.params.id, archived: false }).lean();
+    if (!row) throw new HttpError("NOT_FOUND");
+    sendData(res, row);
+  });
+  router.get(
+    "/quotes/:id/history",
+    authenticateCompany,
+    permit("quotes.view"),
+    async (req, res) => {
+      const db = (await database()) as any;
+      const row = await db.quotes.findById(req.params.id).lean();
+      if (!row) throw new HttpError("NOT_FOUND");
+      sendData(
+        res,
+        await db.quotes
+          .find({
+            $or: [
+              { _id: row._id },
+              { previousQuoteId: row._id },
+              { seriesNumber: row.seriesNumber },
+            ],
+          })
+          .sort({ version: 1 })
+          .lean(),
+      );
+    },
+  );
+  router.post(
+    "/quotes/:id/revise",
+    authenticateCompany,
+    permit("quotes.create"),
+    async (req, res) => {
+      const payload = input(
+        z.strictObject({ snapshot: offerSnapshot, expiresAt: z.coerce.date() }),
+        req.body,
+      );
+      const db = (await database()) as any;
+      const row = await db.connection.transaction(async (tx: any) => {
+        const previous = await db.quotes
+          .findOne({ _id: req.params.id, archived: false, status: { $in: ["Approved", "Shared"] } })
+          .session(tx)
+          .lean();
+        if (!previous) throw new HttpError("CONFLICT");
+        const [created] = await db.quotes.create(
+          [
+            {
+              enquiryId: previous.enquiryId,
+              unitId: previous.unitId,
+              seriesNumber: previous.seriesNumber,
+              version: previous.version + 1,
+              previousQuoteId: previous._id,
+              checkIn: previous.checkIn,
+              checkOut: previous.checkOut,
+              quantity: previous.quantity,
+              expiresAt: payload.expiresAt,
+              snapshot: payload.snapshot,
+              status: "Draft",
+              archived: false,
+              revision: 1,
+            },
+          ],
+          { session: tx },
+        );
+        await db.quotes.updateOne(
+          { _id: previous._id, status: previous.status },
+          { $set: { status: "Superseded" }, $inc: { revision: 1 } },
+          { session: tx },
+        );
+        await db.audit_events.create(
+          [
+            {
+              requestId: res.locals.requestId,
+              actorUserId: authenticated(res).user._id,
+              action: "quote.revise",
+              entityType: "quotes",
+              entityId: created._id,
+              outcome: "Succeeded",
+            },
+          ],
+          { session: tx },
+        );
+        return created;
+      });
+      sendData(res, row);
+    },
+  );
+  router.post(
+    "/quotes/:id/share",
+    authenticateCompany,
+    permit("quotes.manage"),
+    async (req, res) => {
+      const db = (await database()) as any;
+      const row = await db.quotes
+        .findOneAndUpdate(
+          { _id: req.params.id, status: "Approved", archived: false },
+          { $set: { status: "Shared", sharedAt: new Date() }, $inc: { revision: 1 } },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!row) throw new HttpError("CONFLICT");
+      sendData(res, row);
+    },
+  );
+  router.get("/bookings/:id", authenticateCompany, permit("bookings.view"), async (req, res) => {
+    const db = (await database()) as any;
+    const row = await db.bookings.findOne({ _id: req.params.id, archived: false }).lean();
+    if (!row) throw new HttpError("NOT_FOUND");
+    sendData(res, row);
+  });
+  async function changeBookingStatus(req: Request, res: Response, nextStatus: string) {
+    const db = (await database()) as any;
+    const row = await db.bookings.findOne({ _id: req.params.id, archived: false }).lean();
+    if (!row) throw new HttpError("NOT_FOUND");
+    const allowed: Record<string, string[]> = {
+      Confirmed: ["Checked-in", "Cancelled"],
+      "Checked-in": ["Checked-out", "Cancelled"],
+    };
+    if (!allowed[row.status]?.includes(nextStatus)) throw new HttpError("CONFLICT");
+    if (nextStatus === "Cancelled") {
+      await db.connection.transaction(async (tx: any) => {
+        const days: string[] = [];
+        for (
+          let d = new Date(`${row.checkIn}T00:00:00Z`);
+          d < new Date(`${row.checkOut}T00:00:00Z`);
+          d.setUTCDate(d.getUTCDate() + 1)
+        )
+          days.push(d.toISOString().slice(0, 10));
+        await db.availability.updateMany(
+          { unitId: row.unitId, day: { $in: days }, reservedCount: { $gte: row.quantity } },
+          {
+            $inc: { reservedCount: -row.quantity, revision: 1 },
+            $currentDate: { updatedAt: true },
+          },
+          { session: tx },
+        );
+        await db.bookings.updateOne(
+          { _id: row._id, status: row.status },
+          {
+            $set: { status: nextStatus, reason: "Cancelled" },
+            $inc: { revision: 1 },
+            $currentDate: { updatedAt: true },
+          },
+          { session: tx },
+        );
+      });
+    } else
+      await db.bookings.updateOne(
+        { _id: row._id, status: row.status },
+        { $set: { status: nextStatus }, $inc: { revision: 1 }, $currentDate: { updatedAt: true } },
+      );
+    await db.audit_events.create([
+      {
+        requestId: res.locals.requestId,
+        actorUserId: authenticated(res).user._id,
+        action: `booking.${nextStatus.toLowerCase()}`,
+        entityType: "bookings",
+        entityId: row._id,
+        outcome: "Succeeded",
+      },
+    ]);
+    sendData(res, { ...row, status: nextStatus });
+  }
+  router.post(
+    "/bookings/:id/check-in",
+    authenticateCompany,
+    permit("bookings.manage"),
+    (req, res, next) => {
+      void changeBookingStatus(req, res, "Checked-in").catch(next);
+    },
+  );
+  router.post(
+    "/bookings/:id/check-out",
+    authenticateCompany,
+    permit("bookings.manage"),
+    (req, res, next) => {
+      void changeBookingStatus(req, res, "Checked-out").catch(next);
+    },
+  );
+  router.post(
+    "/bookings/:id/cancel",
+    authenticateCompany,
+    permit("bookings.manage"),
+    (req, res, next) => {
+      void changeBookingStatus(req, res, "Cancelled").catch(next);
+    },
+  );
+  router.post(
+    "/bookings/:id/extend",
+    authenticateCompany,
+    permit("bookings.manage"),
+    async (req, res) => {
+      const p = input(z.strictObject({ quoteId: idInput }), req.body);
+      const db = (await database()) as any;
+      const row = await db.connection.transaction(async (tx: any) => {
+        const booking = await db.bookings
+          .findOne({ _id: req.params.id, status: "Checked-in", archived: false })
+          .session(tx)
+          .lean();
+        const quote = await db.quotes
+          .findOne({ _id: p.quoteId, status: "Approved", expiresAt: { $gt: new Date() } })
+          .session(tx)
+          .lean();
+        if (
+          !booking ||
+          !quote ||
+          String(quote.unitId) !== String(booking.unitId) ||
+          quote.quantity !== booking.quantity ||
+          quote.checkIn !== booking.checkOut ||
+          quote.checkOut <= quote.checkIn
+        )
+          throw new HttpError("CONFLICT");
+        await reserveDates(
+          db,
+          tx,
+          quote.unitId,
+          quote.checkIn,
+          quote.checkOut,
+          quote.quantity,
+          booking._id,
+        );
+        return db.bookings
+          .findOneAndUpdate(
+            { _id: booking._id, status: "Checked-in", checkOut: booking.checkOut },
+            {
+              $set: { checkOut: quote.checkOut, quoteId: quote._id },
+              $inc: { revision: 1 },
+              $currentDate: { updatedAt: true },
+            },
+            { returnDocument: "after", session: tx },
+          )
+          .lean();
+      });
+      await db.audit_events.create([
+        {
+          requestId: res.locals.requestId,
+          actorUserId: authenticated(res).user._id,
+          action: "booking.extend",
+          entityType: "bookings",
+          entityId: row._id,
+          outcome: "Succeeded",
+        },
+      ]);
+      sendData(res, row);
     },
   );
   return router;
