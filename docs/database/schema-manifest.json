@@ -614,9 +614,9 @@
         "mobile": {
           "bsonType": "string",
           "mongooseType": "String",
-          "required": true,
+          "required": "conditional",
           "default": null,
-          "validation": "International E.164 number, with Indian ten-digit input normalized to +91 at intake.",
+          "validation": "Required for every role except Super Admin, for which it is optional. When present, an international E.164 number, with Indian ten-digit input normalized to +91 at intake.",
           "purpose": "Account contact number.",
           "source": "Phase 4 approved account fields",
           "sensitive": true

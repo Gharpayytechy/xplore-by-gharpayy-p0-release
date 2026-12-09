@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { Connection } from "mongoose";
 import type { DatabaseConfig } from "../database/connection.ts";
 import type { SchemaManifest } from "../database/schema-manifest.ts";
-import { collections } from "./models.ts";
+import { collections, superAdminRole } from "./models.ts";
 
 export function isLocalAuthDatabase(config: DatabaseConfig | undefined): config is DatabaseConfig {
   return (
@@ -22,6 +22,7 @@ export function authStorage(manifest: SchemaManifest) {
       enum?: string[];
       pattern?: string;
       items?: Shape;
+      anyOf?: Array<Partial<Shape>>;
     };
     const root: Shape = {
       bsonType: "object",
@@ -55,6 +56,12 @@ export function authStorage(manifest: SchemaManifest) {
     }
     for (const field of Object.values(root.properties!))
       if (field.required?.length === 0) delete field.required;
+    // Mobile is conditional: optional for the single Super Admin, required for every other role.
+    if (name === "users")
+      root.anyOf = [
+        { properties: { role: { bsonType: "string", enum: [superAdminRole] } } },
+        { required: ["mobile"] },
+      ];
     return { name, validator: { $jsonSchema: root }, indexes: contract.indexes };
   });
 }

@@ -11,7 +11,8 @@ export const managedRoles: ManagedRole[] = ["Property Owner", "Operator", "Manag
 export interface User {
   id: string;
   displayName: string;
-  mobile: string;
+  /** Absent only for the Super Admin. */
+  mobile?: string;
   email: string;
   emailVerified: boolean;
   role: "Customer" | "Super Admin" | ManagedRole;

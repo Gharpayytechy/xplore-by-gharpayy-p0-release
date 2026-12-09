@@ -82,7 +82,7 @@ function publicUser(user: User) {
     id: user._id.toString(),
     displayName: user.displayName,
     email: user.email,
-    mobile: user.mobile,
+    ...(user.mobile !== undefined && { mobile: user.mobile }),
     role: user.role,
     status: user.status,
     emailVerified: user.emailVerified,

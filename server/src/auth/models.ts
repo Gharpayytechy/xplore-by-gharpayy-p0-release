@@ -4,6 +4,7 @@ import { persistentSchemaOptions } from "../database/schema-contract.ts";
 import type { SchemaManifest } from "../database/schema-manifest.ts";
 
 export const collections = ["users", "sessions", "audit_events"] as const;
+export const superAdminRole = "Super Admin" satisfies SchemaManifest["roles"][number];
 export type Role = SchemaManifest["roles"][number];
 export type Portal = keyof SchemaManifest["portals"];
 export type Purpose = "Full" | "PasswordChange";
@@ -12,7 +13,8 @@ export interface User {
   _id: Types.ObjectId;
   email: string;
   displayName: string;
-  mobile: string;
+  /** Absent only for the Super Admin; required for every other role. */
+  mobile?: string;
   emailVerified: boolean;
   role: Role;
   status: "Pending" | "Active" | "Inactive";
@@ -66,7 +68,12 @@ export function authModels(connection: Connection, manifest: SchemaManifest) {
         if (!kind) throw new Error("Unsupported authentication field type.");
         schema.path(path, {
           type: kind,
-          required: field.required === true,
+          required:
+            name === "users" && path === "mobile"
+              ? function (this: { role?: string }) {
+                  return this.role !== superAdminRole;
+                }
+              : field.required === true,
           ...(field.immutable && { immutable: true }),
           ...(field.sensitive && { select: false }),
           ...(field.enum && { enum: field.enum }),

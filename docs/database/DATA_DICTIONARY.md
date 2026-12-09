@@ -19,7 +19,7 @@ This field reference mirrors [the canonical manifest](schema-manifest.json). The
 | `temporaryPasswordExpiresAt` | `date` | `Date` | Conditional | — | Required for Temporary. | Temporary credential expiry. | Phase 1 requirements and database requirements audit (conversation) |
 | `passwordChangedAt` | `date` | `Date` | Optional | — | Set when permanent password changes. | Credential change instant. | Phase 1 requirements and database requirements audit (conversation) |
 | `createdByUserId` | `objectId` | `Schema.Types.ObjectId` | Conditional | — | Authorized provisioning actor where applicable. Immutable. | Account provisioning attribution. | Phase 1 requirements and database requirements audit (conversation) |
-| `mobile` | `string` | `String` | Required | — | International E.164 number, with Indian ten-digit input normalized to +91 at intake. | Account contact number. | Phase 4 requirements |
+| `mobile` | `string` | `String` | Conditional | — | Required for every role except Super Admin, for which it is optional. When present, an international E.164 number, with Indian ten-digit input normalized to +91 at intake. Sensitive. | Account contact number. | Phase 4 requirements |
 | `emailVerified` | `bool` | `Boolean` | Required | `false` | False until a verified workflow records proof. Never editable through account management. | Email verification state. | Phase 4 requirements |
 
 ## `sessions`
