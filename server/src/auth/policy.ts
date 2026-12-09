@@ -30,7 +30,12 @@ export type Permission =
   | "availability.manage"
   | "availability.view"
   | "rate_rules.manage"
-  | "rate_rules.view";
+  | "rate_rules.view"
+  | "quotes.create"
+  | "quotes.view"
+  | "quotes.manage"
+  | "bookings.view"
+  | "bookings.manage";
 
 interface RolePolicy {
   portal: Portal;
@@ -72,6 +77,11 @@ const roles = {
       "availability.manage",
       "rate_rules.view",
       "rate_rules.manage",
+      "quotes.create",
+      "quotes.view",
+      "quotes.manage",
+      "bookings.view",
+      "bookings.manage",
     ],
   },
   Operator: {
@@ -107,6 +117,11 @@ const roles = {
       "availability.manage",
       "rate_rules.view",
       "rate_rules.manage",
+      "quotes.create",
+      "quotes.view",
+      "quotes.manage",
+      "bookings.view",
+      "bookings.manage",
     ],
   },
   Reviewer: {
@@ -120,6 +135,8 @@ const roles = {
       "enquiries.view",
       "availability.view",
       "rate_rules.view",
+      "quotes.view",
+      "bookings.view",
     ],
   },
 } satisfies Record<Role, RolePolicy>;

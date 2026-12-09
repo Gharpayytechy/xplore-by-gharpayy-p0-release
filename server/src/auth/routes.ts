@@ -66,6 +66,8 @@ const routePaths = [
   "/enquiries",
   "/availability",
   "/rate-rules",
+  "/quotes",
+  "/bookings",
 ];
 
 function input<T>(schema: z.ZodType<T>, value: unknown): T {
@@ -1431,5 +1433,131 @@ export function createAuthRouter(
       sendData(res, { rateRuleId: selected._id, amountPaise: amount.toString(), nights: q.nights });
     },
   );
+  async function nextNumber(db: any, series: string, tx: any) {
+    const row = await db.counters.findOneAndUpdate(
+      { series },
+      {
+        $inc: { value: 1 },
+        $setOnInsert: { createdAt: new Date(), updatedAt: new Date(), revision: 1 },
+      },
+      { upsert: true, returnDocument: "after", session: tx },
+    );
+    return row.value;
+  }
+  router.post("/quotes", authenticateCompany, permit("quotes.create"), async (req, res) => {
+    const p = input(
+      z.strictObject({
+        enquiryId: idInput,
+        unitId: idInput,
+        checkIn: z.string(),
+        checkOut: z.string(),
+        quantity: z.number().int().min(1),
+        expiresAt: z.coerce.date(),
+        snapshot: z.record(z.string(), z.unknown()),
+      }),
+      req.body,
+    );
+    const db = (await database()) as any;
+    const row = await db.connection.transaction(async (tx: any) => {
+      const n = await nextNumber(db, "quote", tx);
+      const [created] = await db.quotes.create(
+        [{ ...p, seriesNumber: n, version: 1, archived: false, status: "Draft", revision: 1 }],
+        { session: tx },
+      );
+      return created;
+    });
+    sendData(res, row);
+  });
+  router.get("/quotes", authenticateCompany, permit("quotes.view"), async (_req, res) => {
+    const db = (await database()) as any;
+    sendData(
+      res,
+      await db.quotes.find({ archived: false }).sort({ createdAt: -1 }).limit(100).lean(),
+    );
+  });
+  router.post(
+    "/quotes/:id/approve",
+    authenticateCompany,
+    permit("quotes.manage"),
+    async (req, res) => {
+      const auth = authenticated(res);
+      const db = (await database()) as any;
+      const row = await db.quotes
+        .findOneAndUpdate(
+          { _id: req.params.id, status: "Draft", archived: false, expiresAt: { $gt: new Date() } },
+          {
+            $set: { status: "Approved", approvedBy: auth.user._id, approvedAt: new Date() },
+            $inc: { revision: 1 },
+            $currentDate: { updatedAt: true },
+          },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!row) throw new HttpError("CONFLICT");
+      sendData(res, row);
+    },
+  );
+  router.post("/bookings", authenticateCompany, permit("bookings.manage"), async (req, res) => {
+    const p = input(z.strictObject({ quoteId: idInput }), req.body);
+    const db = (await database()) as any;
+    const row = await db.connection.transaction(async (tx: any) => {
+      const quote = await db.quotes
+        .findOne({ _id: p.quoteId, status: "Approved", expiresAt: { $gt: new Date() } })
+        .session(tx)
+        .lean();
+      if (!quote) throw new HttpError("CONFLICT");
+      const existing = await db.bookings
+        .findOne({ quoteId: quote._id, status: { $ne: "Cancelled" } })
+        .session(tx);
+      if (existing) throw new HttpError("CONFLICT");
+      const days: string[] = [];
+      for (
+        let d = new Date(`${quote.checkIn}T00:00:00Z`);
+        d < new Date(`${quote.checkOut}T00:00:00Z`);
+        d.setUTCDate(d.getUTCDate() + 1)
+      )
+        days.push(d.toISOString().slice(0, 10));
+      const cells = await db.availability
+        .find({ unitId: quote.unitId, day: { $in: days }, state: "Confirmed" })
+        .session(tx)
+        .lean();
+      if (
+        cells.length !== days.length ||
+        cells.some((c: any) => c.reservedCount + quote.quantity > c.capacity)
+      )
+        throw new HttpError("CONFLICT");
+      for (const c of cells)
+        await db.availability.updateOne(
+          { _id: c._id, reservedCount: c.reservedCount },
+          {
+            $inc: { reservedCount: quote.quantity, revision: 1 },
+            $currentDate: { updatedAt: true },
+          },
+          { session: tx },
+        );
+      const [created] = await db.bookings.create(
+        [
+          {
+            enquiryId: quote.enquiryId,
+            quoteId: quote._id,
+            unitId: quote.unitId,
+            checkIn: quote.checkIn,
+            checkOut: quote.checkOut,
+            quantity: quote.quantity,
+            status: "Confirmed",
+            archived: false,
+            revision: 1,
+          },
+        ],
+        { session: tx },
+      );
+      return created;
+    });
+    sendData(res, row);
+  });
+  router.get("/bookings", authenticateCompany, permit("bookings.view"), async (_req, res) => {
+    const db = (await database()) as any;
+    sendData(res, await db.bookings.find({ archived: false }).sort({ checkIn: 1 }).lean());
+  });
   return router;
 }
