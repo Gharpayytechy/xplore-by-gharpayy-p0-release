@@ -13,7 +13,7 @@ MongoDB provides a unique `_id` index on each collection. The additional indexes
 | `properties` | `public_id_unique` | `{"publicId": 1}` | Yes | — | — | Public stable slug lookup. |
 | `properties` | `published_list` | `{"state": 1, "archived": 1, "locality": 1, "name": 1, "_id": 1}` | No | — | — | Published catalogue locality and name list. |
 | `property_ownerships` | `property_onboarding` | `{"propertyId": 1, "archived": 1, "onboardingStatus": 1}` | No | — | — | Property-scoped onboarding queue. |
-| `property_ownerships` | `active_grant_unique` | `{"ownerUserId": 1, "propertyId": 1}` | Yes | `{"accessStatus": "Active", "archived": false, "ownerUserId": {"$exists": true}}` | — | One active grant per account/property pair. |
+| `property_ownerships` | `live_owner_property_unique` | `{"ownerUserId": 1, "propertyId": 1}` | Yes | `{"archived": false, "ownerUserId": {"$exists": true}, "accessStatus": {"$in": ["None", "Active"]}}` | — | One live pending or active assignment per account/property pair; revoked and archived history is retained. |
 | `units` | `property_code_unique` | `{"propertyId": 1, "code": 1}` | Yes | — | — | Stable unit identifier within property. |
 | `units` | `property_rooms` | `{"propertyId": 1, "archived": 1, "roomType": 1}` | No | — | — | Property inventory lookup. |
 | `units` | `parent_unit` | `{"parentUnitId": 1}` | No | — | — | Physical grouping review. |

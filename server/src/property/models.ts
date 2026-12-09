@@ -131,12 +131,12 @@ export function propertyModels(connection: Connection, manifest: SchemaManifest)
   ownerships.index(
     { ownerUserId: 1, propertyId: 1 },
     {
-      name: "active_grant_unique",
+      name: "live_owner_property_unique",
       unique: true,
       partialFilterExpression: {
-        accessStatus: "Active",
         archived: false,
         ownerUserId: { $exists: true },
+        accessStatus: { $in: ["None", "Active"] },
       },
     },
   );

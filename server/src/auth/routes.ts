@@ -1546,21 +1546,51 @@ export function createAuthRouter(
     const payload = input(
       z.strictObject({
         propertyId: idInput,
-        onboardingAlias: z.string().min(1).max(120),
-        onboardingContact: z.string().max(160).optional(),
+        ownerUserId: idInput,
       }),
       req.body,
     );
-    sendData(
-      res,
-      await db.property_ownerships.create({
-        ...payload,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      }),
-    );
+    const created = await db.connection.transaction(async (tx) => {
+      await authorizeWrite(db, req, tx, "ownership.manage");
+      const [property, owner, conflict] = await Promise.all([
+        db.properties.findOne({ _id: payload.propertyId, archived: false }).session(tx).lean(),
+        db.users
+          .findOne({ _id: payload.ownerUserId, role: "Property Owner", status: "Active" })
+          .session(tx)
+          .lean(),
+        db.property_ownerships
+          .findOne({
+            propertyId: payload.propertyId,
+            ownerUserId: payload.ownerUserId,
+            archived: false,
+          })
+          .session(tx)
+          .lean(),
+      ]);
+      if (!property || !owner) throw new HttpError("INVALID_BODY");
+      if (conflict) throw new HttpError("CONFLICT");
+      const now = new Date();
+      const [row] = await db.property_ownerships.create(
+        [
+          {
+            ...payload,
+            onboardingAlias: owner.displayName,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+        { session: tx },
+      );
+      if (!row) throw new HttpError("CONFLICT");
+      await db.audit_events.create(
+        [audited(res, "ownership.create", "property_ownerships", row._id)],
+        { session: tx },
+      );
+      return row;
+    }).catch(rethrowDuplicate);
+    sendData(res, created);
   });
-  // Owner accounts that may be linked: existing Property Owner users that are not deactivated.
+  // Only active Property Owner accounts may be assigned.
   router.get(
     "/ownerships/owner-candidates",
     authenticateCompany,
@@ -1584,11 +1614,11 @@ export function createAuthRouter(
       const rows = await db.users
         .find({
           role: "Property Owner",
-          status: { $ne: "Inactive" },
-          ...(pattern && { $or: [{ email: pattern }, { displayName: pattern }] }),
+          status: "Active",
+          ...(pattern && { $or: [{ email: pattern }, { displayName: pattern }, { mobile: pattern }] }),
           ...(query.ids && { _id: { $in: query.ids } }),
         })
-        .select({ displayName: 1, email: 1, status: 1 })
+        .select({ displayName: 1, email: 1, mobile: 1, status: 1 })
         .sort({ displayName: 1, _id: 1 })
         .skip((query.page - 1) * 25)
         .limit(26)
@@ -1598,6 +1628,7 @@ export function createAuthRouter(
           id: String(row._id),
           displayName: row.displayName,
           email: row.email,
+          ...(row.mobile && { mobile: row.mobile }),
           status: row.status,
         })),
         hasMore: rows.length > 25,
@@ -1640,7 +1671,7 @@ export function createAuthRouter(
           { session: tx },
         );
         return updated;
-      });
+      }).catch(rethrowDuplicate);
       sendData(res, row);
     },
   );
@@ -1728,17 +1759,21 @@ export function createAuthRouter(
         req.body,
       );
       const onboardingStatus = Object.values(payload).every(Boolean) ? "Ready" : "Review";
-      const updated = await db.property_ownerships
-        .findOneAndUpdate(
-          { _id: req.params.id, archived: false },
-          {
-            $set: { checks: payload, onboardingStatus, updatedAt: new Date() },
-            $inc: { revision: 1 },
-          },
-          { returnDocument: "after" },
-        )
-        .lean();
-      if (!updated) throw new HttpError("NOT_FOUND");
+      const updated = await db.connection.transaction(async (tx) => {
+        const row = await db.property_ownerships
+          .findOneAndUpdate(
+            { _id: req.params.id, archived: false, accessStatus: { $ne: "Active" } },
+            { $set: { checks: payload, onboardingStatus, updatedAt: new Date() }, $inc: { revision: 1 } },
+            { returnDocument: "after", session: tx },
+          )
+          .lean();
+        if (!row) throw new HttpError("CONFLICT");
+        await db.audit_events.create(
+          [audited(res, "ownership.verify", "property_ownerships", row._id)],
+          { session: tx },
+        );
+        return row;
+      });
       sendData(res, updated);
     },
   );
@@ -1769,12 +1804,18 @@ export function createAuthRouter(
           .exists({
             _id: record.ownerUserId,
             role: "Property Owner",
-            status: { $ne: "Inactive" },
+            status: "Active",
           })
           .session(tx);
         if (!owner) throw new HttpError("INVALID_BODY");
+        const property = await db.properties
+          .findOne({ _id: record.propertyId, archived: false, state: "Published" })
+          .session(tx)
+          .select("_id")
+          .lean();
+        if (!property) throw new HttpError("INVALID_BODY");
         await guardPropertyDependency(db, tx, res, record.propertyId, "property_ownerships");
-        return db.property_ownerships
+        const granted = await db.property_ownerships
           .findOneAndUpdate(
             { _id: record._id, revision: record.revision, archived: false },
             {
@@ -1784,7 +1825,13 @@ export function createAuthRouter(
             { returnDocument: "after", session: tx },
           )
           .lean();
-      });
+        if (!granted) throw new HttpError("CONFLICT");
+        await db.audit_events.create(
+          [audited(res, "ownership.grant", "property_ownerships", granted._id)],
+          { session: tx },
+        );
+        return granted;
+      }).catch(rethrowDuplicate);
       if (!updated) throw new HttpError("CONFLICT");
       sendData(res, updated);
     },
@@ -1795,13 +1842,19 @@ export function createAuthRouter(
     permit("ownership.revoke"),
     async (req, res) => {
       const db = await database();
-      const updated = await db.property_ownerships
-        .findByIdAndUpdate(
-          req.params.id,
+      const updated = await db.connection.transaction(async (tx) => {
+        const row = await db.property_ownerships.findOneAndUpdate(
+          { _id: req.params.id, archived: false, accessStatus: "Active" },
           { $set: { accessStatus: "Revoked", revokedAt: new Date() }, $inc: { revision: 1 } },
-          { returnDocument: "after" },
-        )
-        .lean();
+          { returnDocument: "after", session: tx },
+        ).lean();
+        if (!row) throw new HttpError("NOT_FOUND");
+        await db.audit_events.create(
+          [audited(res, "ownership.revoke", "property_ownerships", row._id)],
+          { session: tx },
+        );
+        return row;
+      });
       if (!updated) throw new HttpError("NOT_FOUND");
       sendData(res, updated);
     },

@@ -573,8 +573,7 @@ function UnitsPage() {
 interface OwnershipForm {
   id?: string;
   propertyId: string;
-  onboardingAlias: string;
-  onboardingContact: string;
+  ownerUserId: string;
 }
 const checkKeys = ["agreement", "identity", "photos", "terms"] as const;
 
@@ -586,6 +585,7 @@ function OwnershipsPage() {
   const [formError, setFormError] = useState("");
   const [linking, setLinking] = useState<{ id: string; ownerUserId: string } | null>(null);
   const [linkError, setLinkError] = useState("");
+  const [checking, setChecking] = useState<{ id: string; checks: Record<string, boolean> } | null>(null);
   // Names of linked owner accounts, resolved by ID (owner-candidates accepts up to 25 IDs).
   const [owners, setOwners] = useState<Record<string, Person>>({});
   const linkedKey = [...new Set(c.rows.map((r) => text(r["ownerUserId"])).filter(Boolean))]
@@ -607,6 +607,7 @@ function OwnershipsPage() {
   }, [linkedKey]);
   const ownerName = (id: unknown) =>
     text(id) ? (owners[text(id)]?.displayName ?? "Linked owner account") : "";
+  const owner = (id: string) => owners[id];
   const link = async () => {
     if (!linking) return;
     if (!linking.ownerUserId) return setLinkError("Select an owner account.");
@@ -624,7 +625,7 @@ function OwnershipsPage() {
   const rows = c.rows.filter(
     (r) =>
       !term ||
-      [r["onboardingAlias"], propertyLabel(properties, r["propertyId"])].some((v) =>
+      [r["onboardingAlias"], propertyLabel(properties, r["propertyId"]), ownerName(r["ownerUserId"])].some((v) =>
         text(v).toLowerCase().includes(term),
       ),
   );
@@ -636,16 +637,15 @@ function OwnershipsPage() {
       ? await c.mutate(
           `/ownerships/${form.id}`,
           "PATCH",
-          { onboardingAlias: form.onboardingAlias, onboardingContact: form.onboardingContact },
-          "Onboarding updated.",
+          {},
+          "Ownership updated.",
         )
       : await c.mutate(
           "/ownerships",
           "POST",
           {
             propertyId: form.propertyId,
-            onboardingAlias: form.onboardingAlias,
-            ...(form.onboardingContact && { onboardingContact: form.onboardingContact }),
+            ownerUserId: form.ownerUserId,
           },
           "Onboarding started.",
         );
@@ -664,7 +664,7 @@ function OwnershipsPage() {
           <Button
             onClick={() => {
               setFormError("");
-              setForm({ propertyId: "", onboardingAlias: "", onboardingContact: "" });
+              setForm({ propertyId: "", ownerUserId: "" });
             }}
           >
             <Plus /> Start onboarding
@@ -703,7 +703,7 @@ function OwnershipsPage() {
               <tr key={row._id}>
                 <td>
                   <Cell
-                    primary={text(row["onboardingAlias"]) || "Owner"}
+                    primary={ownerName(row["ownerUserId"]) || text(row["onboardingAlias"]) || "Owner"}
                     secondary={
                       row["ownerUserId"]
                         ? `Account: ${ownerName(row["ownerUserId"])}`
@@ -729,8 +729,7 @@ function OwnershipsPage() {
                         setForm({
                           id: row._id,
                           propertyId: text(row["propertyId"]),
-                          onboardingAlias: text(row["onboardingAlias"]),
-                          onboardingContact: text(row["onboardingContact"]),
+                          ownerUserId: text(row["ownerUserId"]),
                         });
                       }}
                     >
@@ -770,11 +769,7 @@ function OwnershipsPage() {
                       variant="outline"
                       disabled={c.busy}
                       onClick={() =>
-                        action(
-                          `/ownerships/${row._id}/checks`,
-                          { agreement: true, identity: true, photos: true, terms: true },
-                          "Checks verified.",
-                        )
+                        setChecking({ id: row._id, checks: { ...(checks as Record<string, boolean>) } })
                       }
                     >
                       Verify checks
@@ -814,10 +809,10 @@ function OwnershipsPage() {
       )}
       <FormDialog
         open={form !== null}
-        title={form?.id ? "Edit onboarding" : "Start owner onboarding"}
+        title={form?.id ? "Edit ownership" : "Assign property owner"}
         error={formError}
         busy={c.busy}
-        submitLabel={form?.id ? "Save" : "Start onboarding"}
+        submitLabel={form?.id ? "Save" : "Assign owner"}
         onClose={() => setForm(null)}
         onSubmit={() => void save()}
       >
@@ -831,20 +826,24 @@ function OwnershipsPage() {
                 onChange={(id) => setForm({ ...form, propertyId: id })}
               />
             </Field>
-            <Field label="Owner alias">
-              <Input
-                value={form.onboardingAlias}
-                onChange={(e) => setForm({ ...form, onboardingAlias: e.target.value })}
-              />
-            </Field>
-            <Field label="Contact (optional)">
-              <Input
-                value={form.onboardingContact}
-                onChange={(e) => setForm({ ...form, onboardingContact: e.target.value })}
-              />
+            <Field label="Property Owner" wide>
+              <SearchSelect value={form.ownerUserId} onChange={(id) => setForm({ ...form, ownerUserId: id })} load={ownerLoader} selectedLabel={ownerName(form.ownerUserId)} placeholder="Select active owner" searchPlaceholder="Search name, email or mobile" emptyText="No active owners match." label="Property Owner" />
+              {form.ownerUserId && owners[form.ownerUserId] && <p className="field-hint">{owners[form.ownerUserId]?.displayName} · {owners[form.ownerUserId]?.email} · {owners[form.ownerUserId]?.mobile} · Active</p>}
             </Field>
           </FormGrid>
         )}
+      </FormDialog>
+      <FormDialog
+        open={checking !== null}
+        title="Verify ownership"
+        description="Save each verification check independently. All four are required before portal access can be granted."
+        error={c.error}
+        busy={c.busy}
+        submitLabel="Save checks"
+        onClose={() => setChecking(null)}
+        onSubmit={() => checking && void c.mutate(`/ownerships/${checking.id}/checks`, "POST", checking.checks, "Verification updated.").then((err) => { if (!err) setChecking(null); })}
+      >
+        {checking && <FormGrid>{checkKeys.map((key) => <label key={key}><input type="checkbox" checked={checking.checks[key] === true} onChange={(e) => setChecking({ ...checking, checks: { ...checking.checks, [key]: e.target.checked } })} /> {key === "agreement" ? "Agreement verified" : key === "identity" ? "Owner identity verified" : key === "photos" ? "Property photographs verified" : "Terms and conditions verified"}</label>)}</FormGrid>}
       </FormDialog>
       <FormDialog
         open={linking !== null}

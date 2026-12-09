@@ -176,6 +176,7 @@ export interface Person {
   id: string;
   displayName: string;
   email?: string | undefined;
+  mobile?: string | undefined;
   role?: string | undefined;
   status?: string | undefined;
 }
@@ -219,7 +220,7 @@ export const ownerLoader: Loader = async (search, page) => {
     options: result.owners.map((o) => ({
       value: o.id,
       label: o.displayName,
-      hint: [o.email, o.status !== "Active" ? o.status : ""].filter(Boolean).join(" · "),
+      hint: [o.email, o.mobile, o.status !== "Active" ? o.status : ""].filter(Boolean).join(" · "),
     })),
     hasMore: result.hasMore,
   };

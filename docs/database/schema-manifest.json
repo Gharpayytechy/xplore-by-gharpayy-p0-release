@@ -1424,18 +1424,20 @@
           "purpose": "Property-scoped onboarding queue."
         },
         {
-          "name": "active_grant_unique",
+          "name": "live_owner_property_unique",
           "keys": {
             "ownerUserId": 1,
             "propertyId": 1
           },
           "unique": true,
-          "purpose": "One active grant per account/property pair.",
+          "purpose": "One live pending or active assignment per account/property pair; revoked and archived history is retained.",
           "partialFilterExpression": {
-            "accessStatus": "Active",
             "archived": false,
             "ownerUserId": {
               "$exists": true
+            },
+            "accessStatus": {
+              "$in": ["None", "Active"]
             }
           }
         }
