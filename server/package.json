@@ -14,7 +14,8 @@
     "test": "npm run build && node --test tests/*.test.mjs",
     "auth:provision": "node --env-file-if-exists=.env src/auth/local-admin.ts provision",
     "auth:bootstrap": "node --env-file-if-exists=.env src/auth/local-admin.ts bootstrap",
-    "auth:recover": "node --env-file-if-exists=.env src/auth/local-admin.ts recover"
+    "auth:recover": "node --env-file-if-exists=.env src/auth/local-admin.ts recover",
+    "property:import": "node --env-file-if-exists=.env src/property/import-catalogue.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

@@ -1624,13 +1624,10 @@
     },
     "availability": {
       "model": "AvailabilityCell",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "One guarded inventory record per unit and occupied day.",
       "lifecycle": "Missing date means Unknown. Prevent changes that invalidate reserved stock; retention pending.",
-      "pending": [
-        "stock",
-        "retention"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",
@@ -1755,16 +1752,10 @@
     },
     "enquiries": {
       "model": "Enquiry",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "Unified pipeline for explicit customer, staff, owner and campaign intent.",
       "lifecycle": "Typed transitions; archive without orphaning downstream records. Do not infer WhatsApp delivery.",
-      "pending": [
-        "intake",
-        "dedupe",
-        "retention",
-        "limits",
-        "registration"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",
@@ -2394,13 +2385,10 @@
     },
     "rate_rules": {
       "model": "RateRule",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "Date-effective approved pricing revisions.",
       "lifecycle": "Preserve prior values used by offers. Replace or archive overlapping same-kind revisions through guarded actions.",
-      "pending": [
-        "finance",
-        "permissions"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",
@@ -2667,13 +2655,10 @@
     },
     "quotes": {
       "model": "Quote",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "Versioned approved offers and immutable pricing snapshots.",
       "lifecycle": "Preserve historical offers. Compute Expired from expiresAt; a manually shared flag is not delivery.",
-      "pending": [
-        "finance",
-        "permissions"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",
@@ -2943,14 +2928,10 @@
     },
     "bookings": {
       "model": "Booking",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "One explicitly confirmed reservation with guarded lifecycle.",
       "lifecycle": "Confirm, extend or cancel with calendar changes in one transaction. Preserve history; checked-out remains counted under current training behavior.",
-      "pending": [
-        "stock",
-        "extensions",
-        "permissions"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",
@@ -3162,14 +3143,10 @@
     },
     "invoices": {
       "model": "Invoice",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "Durable Invoice and Pro forma records with issued snapshots.",
       "lifecycle": "Issue explicitly. Preserve issued number/content on void; changes go through approved ledger actions.",
-      "pending": [
-        "finance",
-        "permissions",
-        "retention"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",
@@ -3408,14 +3385,10 @@
     },
     "payments": {
       "model": "LedgerEntry",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "Append-only collection, refund and credit entries against invoices.",
       "lifecycle": "No edits or deletion through ordinary workflows. Guard invoice and recompute eligibility in the same transaction.",
-      "pending": [
-        "finance",
-        "permissions",
-        "retention"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",
@@ -3639,13 +3612,10 @@
     },
     "tasks": {
       "model": "Task",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "Independently assigned staff tasks and due dates.",
       "lifecycle": "Complete or archive locally modeled work; retain history under approved retention.",
-      "pending": [
-        "permissions",
-        "retention"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",
@@ -3806,13 +3776,10 @@
     },
     "cohorts": {
       "model": "Cohort",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "Shared relocation cohorts and offer-linked approval.",
       "lifecycle": "Preserve group and approval history. Archive with audit.",
-      "pending": [
-        "permissions",
-        "retention"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",
@@ -4009,12 +3976,10 @@
     },
     "counters": {
       "model": "Counter",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "Atomic numbering by approved series.",
       "lifecycle": "Increment within issuing transaction. Preserve issued numbers after void; no reset through settings.",
-      "pending": [
-        "finance"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",
@@ -4096,14 +4061,10 @@
     },
     "settings": {
       "model": "Settings",
-      "status": "proposed",
+      "status": "approved",
       "purpose": "Bounded editable operational and approved finance configuration.",
       "lifecycle": "One audited singleton. Authorization policy and staff roster remain outside settings.",
-      "pending": [
-        "permissions",
-        "finance",
-        "limits"
-      ],
+      "pending": [],
       "fields": {
         "_id": {
           "bsonType": "objectId",

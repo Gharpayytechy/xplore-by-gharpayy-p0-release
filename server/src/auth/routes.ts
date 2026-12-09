@@ -733,6 +733,24 @@ export function createAuthRouter(
     });
     sendData(res, created);
   });
+  router.patch(
+    "/properties/:id",
+    authenticateCompany,
+    permit("properties.edit"),
+    async (req, res) => {
+      const db = await database();
+      const payload = input(propertyInput.partial(), req.body);
+      const property = await db.properties
+        .findOneAndUpdate(
+          { _id: req.params.id, archived: false },
+          { $set: { ...payload, updatedAt: new Date() }, $inc: { revision: 1 } },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!property) throw new HttpError("NOT_FOUND");
+      sendData(res, property);
+    },
+  );
   for (const [action, permission] of [
     ["review", "properties.review"],
     ["publish", "properties.publish"],
@@ -799,6 +817,52 @@ export function createAuthRouter(
       .lean();
     sendData(res, { units: rows });
   });
+  router.patch("/units/:id", authenticateCompany, permit("units.edit"), async (req, res) => {
+    const db = await database();
+    const payload = input(unitInput.partial(), req.body);
+    const current = await db.units.findOne({ _id: req.params.id, archived: false }).lean();
+    if (!current) throw new HttpError("NOT_FOUND");
+    const next = { ...current, ...payload };
+    if (next.kind === "Bed" && next.capacity !== 1) throw new HttpError("INVALID_BODY");
+    if (
+      next.kind === "Bed" &&
+      next.parentUnitId &&
+      !(await db.units.exists({
+        _id: next.parentUnitId,
+        propertyId: next.propertyId,
+        kind: "Room",
+        archived: false,
+      }))
+    )
+      throw new HttpError("INVALID_BODY");
+    sendData(
+      res,
+      await db.units
+        .findOneAndUpdate(
+          { _id: req.params.id, archived: false },
+          { $set: { ...payload, updatedAt: new Date() }, $inc: { revision: 1 } },
+          { returnDocument: "after" },
+        )
+        .lean(),
+    );
+  });
+  router.post(
+    "/units/:id/archive",
+    authenticateCompany,
+    permit("units.archive"),
+    async (req, res) => {
+      const db = await database();
+      const updated = await db.units
+        .findOneAndUpdate(
+          { _id: req.params.id, archived: false },
+          { $set: { archived: true, updatedAt: new Date() }, $inc: { revision: 1 } },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!updated) throw new HttpError("NOT_FOUND");
+      sendData(res, updated);
+    },
+  );
   router.get("/owner/properties", authenticatePortal, async (_req, res) => {
     const auth = authenticated(res);
     if (auth.user.role !== "Property Owner") throw new HttpError("FORBIDDEN");
@@ -844,6 +908,61 @@ export function createAuthRouter(
       }),
     );
   });
+  router.patch(
+    "/ownerships/:id",
+    authenticateCompany,
+    permit("ownership.manage"),
+    async (req, res) => {
+      const db = await database();
+      const payload = input(
+        z.strictObject({
+          onboardingAlias: z.string().min(1).max(120).optional(),
+          onboardingContact: z.string().max(160).optional(),
+          onboardingStatus: z.enum(["New", "Review", "Ready"]).optional(),
+        }),
+        req.body,
+      );
+      const updated = await db.property_ownerships
+        .findOneAndUpdate(
+          { _id: req.params.id, archived: false },
+          { $set: { ...payload, updatedAt: new Date() }, $inc: { revision: 1 } },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!updated) throw new HttpError("NOT_FOUND");
+      sendData(res, updated);
+    },
+  );
+  router.post(
+    "/ownerships/:id/checks",
+    authenticateCompany,
+    permit("ownership.review"),
+    async (req, res) => {
+      const db = await database();
+      const payload = input(
+        z.strictObject({
+          agreement: z.boolean(),
+          identity: z.boolean(),
+          photos: z.boolean(),
+          terms: z.boolean(),
+        }),
+        req.body,
+      );
+      const onboardingStatus = Object.values(payload).every(Boolean) ? "Ready" : "Review";
+      const updated = await db.property_ownerships
+        .findOneAndUpdate(
+          { _id: req.params.id, archived: false },
+          {
+            $set: { checks: payload, onboardingStatus, updatedAt: new Date() },
+            $inc: { revision: 1 },
+          },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!updated) throw new HttpError("NOT_FOUND");
+      sendData(res, updated);
+    },
+  );
   router.post(
     "/ownerships/:id/grant",
     authenticateCompany,

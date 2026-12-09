@@ -157,6 +157,7 @@ export function propertyStorage(manifest: SchemaManifest) {
       properties: {},
     };
     const properties = root.properties as Record<string, unknown>;
+    properties._id = { bsonType: "objectId" };
     for (const [path, field] of Object.entries(fields)) {
       if (path === "_id" || path.includes("[].")) continue;
       const [key, nested] = path.split(".");
