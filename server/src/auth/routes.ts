@@ -764,27 +764,28 @@ export function createAuthRouter(
     sellable: z.boolean().default(true),
   });
 
+  const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const propertyQuery = z.object({
+    search: z.string().max(100).optional(),
+    locality: z.string().max(120).optional(),
+    page: z.coerce.number().int().min(1).max(1000).default(1),
+  });
+  const propertyFilter = (query: z.infer<typeof propertyQuery>) => ({
+    archived: false,
+    ...(query.locality && { locality: query.locality }),
+    ...(query.search && {
+      $or: [{ name: new RegExp(escapeRegex(query.search), "i") }, { publicId: query.search }],
+    }),
+  });
+  // Public reads only ever see Published, non-archived records; a state parameter is refused
+  // rather than silently ignored so stale clients cannot assume drafts are reachable here.
   router.get("/properties", async (req, res) => {
     const db = await database();
-    const query = z
-      .object({
-        search: z.string().max(100).optional(),
-        locality: z.string().max(120).optional(),
-        state: z.enum(["Draft", "Review", "Published"]).optional(),
-        page: z.coerce.number().int().min(1).default(1),
-      })
-      .parse(req.query);
-    const filter = {
-      archived: false,
-      ...(query.state ? { state: query.state } : { state: "Published" }),
-      ...(query.locality && { locality: query.locality }),
-      ...(query.search && {
-        $or: [
-          { name: new RegExp(query.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") },
-          { publicId: query.search },
-        ],
-      }),
-    };
+    const query = input(
+      propertyQuery.extend({ state: z.literal("Published").optional() }),
+      req.query,
+    );
+    const filter = { ...propertyFilter(query), state: "Published" };
     const rows = await db.properties
       .find(filter)
       .sort({ name: 1, _id: 1 })
@@ -793,6 +794,39 @@ export function createAuthRouter(
       .lean();
     sendData(res, { properties: rows.slice(0, 25), hasMore: rows.length > 25 });
   });
+  // Staff listing across every workflow state, with optional id resolution for selectors.
+  router.get(
+    "/staff/properties",
+    authenticateCompany,
+    permit("properties.view"),
+    async (req, res) => {
+      const db = await database();
+      const query = input(
+        propertyQuery.extend({
+          state: z.enum(["Draft", "Review", "Published"]).optional(),
+          ids: z
+            .string()
+            .max(25 * 25)
+            .transform((value) => value.split(",").filter(Boolean))
+            .pipe(z.array(idInput).max(25))
+            .optional(),
+        }),
+        req.query,
+      );
+      const filter = {
+        ...propertyFilter(query),
+        ...(query.state && { state: query.state }),
+        ...(query.ids && { _id: { $in: query.ids } }),
+      };
+      const rows = await db.properties
+        .find(filter)
+        .sort({ name: 1, _id: 1 })
+        .skip((query.page - 1) * 25)
+        .limit(26)
+        .lean();
+      sendData(res, { properties: rows.slice(0, 25), hasMore: rows.length > 25 });
+    },
+  );
   router.get("/properties/:id", async (req, res) => {
     const db = await database();
     const property = await db.properties
@@ -996,6 +1030,123 @@ export function createAuthRouter(
       }),
     );
   });
+  // Owner accounts that may be linked: existing Property Owner users that are not deactivated.
+  router.get(
+    "/ownerships/owner-candidates",
+    authenticateCompany,
+    permit("ownership.manage"),
+    async (req, res) => {
+      const db = await database();
+      const query = input(
+        z.object({
+          search: z.string().max(100).optional(),
+          page: z.coerce.number().int().min(1).max(1000).default(1),
+          ids: z
+            .string()
+            .max(25 * 25)
+            .transform((value) => value.split(",").filter(Boolean))
+            .pipe(z.array(idInput).max(25))
+            .optional(),
+        }),
+        req.query,
+      );
+      const pattern = query.search?.trim() && new RegExp(escapeRegex(query.search.trim()), "i");
+      const rows = await db.users
+        .find({
+          role: "Property Owner",
+          status: { $ne: "Inactive" },
+          ...(pattern && { $or: [{ email: pattern }, { displayName: pattern }] }),
+          ...(query.ids && { _id: { $in: query.ids } }),
+        })
+        .select({ displayName: 1, email: 1, status: 1 })
+        .sort({ displayName: 1, _id: 1 })
+        .skip((query.page - 1) * 25)
+        .limit(26)
+        .lean();
+      sendData(res, {
+        owners: rows.slice(0, 25).map((row) => ({
+          id: String(row._id),
+          displayName: row.displayName,
+          email: row.email,
+          status: row.status,
+        })),
+        hasMore: rows.length > 25,
+      });
+    },
+  );
+  // Linking sets ownerUserId only; access still needs the checks and a separate grant. A record
+  // with active access must be revoked before its owner can change.
+  router.post(
+    "/ownerships/:id/link",
+    authenticateCompany,
+    permit("ownership.manage"),
+    async (req, res) => {
+      if (!idInput.safeParse(req.params.id).success) throw new HttpError("NOT_FOUND");
+      const { ownerUserId } = input(z.strictObject({ ownerUserId: idInput }), req.body);
+      const db = await database();
+      const row = await db.connection.transaction(async (tx) => {
+        await authorizeWrite(db, req, tx, "ownership.manage");
+        const owner = await db.users
+          .findOne({ _id: ownerUserId, role: "Property Owner", status: { $ne: "Inactive" } })
+          .session(tx)
+          .lean();
+        if (!owner) throw new HttpError("INVALID_BODY");
+        const record = await db.property_ownerships
+          .findOne({ _id: req.params.id, archived: false })
+          .session(tx)
+          .lean();
+        if (!record) throw new HttpError("NOT_FOUND");
+        if (record.accessStatus === "Active") throw new HttpError("CONFLICT");
+        const updated = await db.property_ownerships
+          .findOneAndUpdate(
+            { _id: record._id, revision: record.revision, accessStatus: { $ne: "Active" } },
+            { $set: { ownerUserId: owner._id, updatedAt: new Date() }, $inc: { revision: 1 } },
+            { returnDocument: "after", session: tx },
+          )
+          .lean();
+        if (!updated) throw new HttpError("CONFLICT");
+        await db.audit_events.create(
+          [audited(res, "ownership.link", "property_ownerships", record._id)],
+          { session: tx },
+        );
+        return updated;
+      });
+      sendData(res, row);
+    },
+  );
+  router.post(
+    "/ownerships/:id/unlink",
+    authenticateCompany,
+    permit("ownership.manage"),
+    async (req, res) => {
+      if (!idInput.safeParse(req.params.id).success) throw new HttpError("NOT_FOUND");
+      const db = await database();
+      const row = await db.connection.transaction(async (tx) => {
+        await authorizeWrite(db, req, tx, "ownership.manage");
+        const record = await db.property_ownerships
+          .findOne({ _id: req.params.id, archived: false })
+          .session(tx)
+          .lean();
+        if (!record) throw new HttpError("NOT_FOUND");
+        if (record.accessStatus === "Active" || !record.ownerUserId)
+          throw new HttpError("CONFLICT");
+        const updated = await db.property_ownerships
+          .findOneAndUpdate(
+            { _id: record._id, revision: record.revision, accessStatus: { $ne: "Active" } },
+            { $unset: { ownerUserId: 1 }, $set: { updatedAt: new Date() }, $inc: { revision: 1 } },
+            { returnDocument: "after", session: tx },
+          )
+          .lean();
+        if (!updated) throw new HttpError("CONFLICT");
+        await db.audit_events.create(
+          [audited(res, "ownership.unlink", "property_ownerships", record._id)],
+          { session: tx },
+        );
+        return updated;
+      });
+      sendData(res, row);
+    },
+  );
   router.patch(
     "/ownerships/:id",
     authenticateCompany,
@@ -1070,6 +1221,11 @@ export function createAuthRouter(
         !checks.terms
       )
         throw new HttpError("INVALID_BODY");
+      // The linked account must still be an active-eligible Property Owner at grant time.
+      const owner = await db.users
+        .findOne({ _id: record.ownerUserId, role: "Property Owner", status: { $ne: "Inactive" } })
+        .lean();
+      if (!owner) throw new HttpError("INVALID_BODY");
       sendData(
         res,
         await db.property_ownerships
@@ -1360,6 +1516,19 @@ export function createAuthRouter(
       ...(query.assigneeId && { assigneeId: query.assigneeId }),
       ...(query.kind && { kind: query.kind }),
     };
+    const term = query.search?.trim();
+    if (term) {
+      // Only fields every viewing role receives are searchable. Schema-sensitive fields (alias,
+      // contact) are never returned by this API, so matching on them would leak their values.
+      const pattern = new RegExp(escapeRegex(term), "i");
+      filter.$or = [
+        { kind: pattern },
+        { channel: pattern },
+        { campaign: pattern },
+        { stage: pattern },
+        ...(idInput.safeParse(term).success ? [{ _id: term }] : []),
+      ];
+    }
     if (actor.role === "Operator") filter.assigneeId = auth.user._id;
     const rows = await db.enquiries
       .find(filter)
@@ -1397,7 +1566,8 @@ export function createAuthRouter(
     if (!hasPermission(actor, "enquiries.manage")) throw new HttpError("FORBIDDEN");
     const changes = input(
       z.strictObject({
-        alias: z.string().max(120).optional(),
+        // Alias is required and never returned; an empty value would erase it silently.
+        alias: z.string().trim().min(1).max(120).optional(),
         assigneeId: idInput.nullable().optional(),
         propertyId: idInput.nullable().optional(),
         reason: z.string().max(500).optional(),

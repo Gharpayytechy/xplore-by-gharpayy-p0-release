@@ -1,6 +1,8 @@
+import { Button } from "@/components/ui/button";
 import { AdminLayout } from "@/features/admin/components/admin-layout";
 import { AccountGate, Logout, PasswordForm } from "@/features/auth/account";
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { UserRound } from "lucide-react";
 
 function CompanyLayout() {
   const path = useRouterState({ select: (state) => state.location.pathname.replace(/\/$/, "") });
@@ -11,25 +13,33 @@ function CompanyLayout() {
         const canListAccounts = permissions.includes("accounts.list");
         if (path === "/admin/users" && !canListAccounts) return <p role="alert">Access denied.</p>;
         return (
-          <>
-            <div className="page-width hero-actions">
-              <span>{user.displayName}</span>
-              <Logout portal="company" />
-              {canListAccounts && <Link to="/admin/users">User management</Link>}
-            </div>
+          <AdminLayout
+            account={
+              <div className="ops-account" aria-label="Signed-in account">
+                <span className="ops-account-name" title={user.email}>
+                  <UserRound aria-hidden />
+                  {user.displayName}
+                </span>
+                {canListAccounts && (
+                  <Button asChild variant="ghost" size="sm">
+                    <Link to="/admin/users">User management</Link>
+                  </Button>
+                )}
+                <Logout portal="company" />
+              </div>
+            }
+          >
             {path === "/admin/users" ? (
               <>
                 <Outlet />
                 {permissions.includes("credentials.change") && (
-                  <div className="page-width account-page">
+                  <div className="ops-live ops-password">
                     <PasswordForm portal="company" required={false} />
                   </div>
                 )}
               </>
-            ) : (
-              <AdminLayout />
-            )}
-          </>
+            ) : undefined}
+          </AdminLayout>
         );
       }}
     </AccountGate>

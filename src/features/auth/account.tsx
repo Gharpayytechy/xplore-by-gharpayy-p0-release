@@ -49,7 +49,13 @@ export function AuthForm({ portal, register = false }: { portal: Portal; registe
   }
 
   return (
-    <main className="page-width account-page">
+    <main className={portal === "company" ? "ops-login" : "page-width account-page"}>
+      {portal === "company" && (
+        <div className="ops-brand" aria-hidden>
+          <strong>xplore.</strong>
+          <small>GHARPAYY OPERATIONS</small>
+        </div>
+      )}
       {portal === "company" && <p className="eyebrow">Xplore operations</p>}
       <h1>{title}</h1>
       {portal === "company" && (

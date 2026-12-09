@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/features/auth/api";
 import {
@@ -26,6 +27,29 @@ import {
   utcToIst,
   validDay,
 } from "@/features/admin/live/commercial";
+import {
+  enquiryLabel,
+  enquiryLoader,
+  fetchEnquiry,
+  useProperties,
+} from "@/features/admin/live/lookups";
+import {
+  Actions,
+  Badge,
+  Cell,
+  Check,
+  Details,
+  EmptyState,
+  Feedback,
+  Field,
+  FormDialog,
+  FormGrid,
+  LivePage,
+  Loading,
+  Table,
+  PropertySelect,
+  SearchSelect,
+} from "@/features/admin/live/ui";
 
 const blankLine = (index: number): OfferLine => ({
   lineId: `line-${index + 1}`,
@@ -121,13 +145,28 @@ function fromQuote(q: Row, mode: Editor["mode"], units: Row[]): Editor {
 export function LiveQuotesPage() {
   const can = usePermissions();
   const [rows, setRows] = useState<Row[]>([]);
-  const [enquiries, setEnquiries] = useState<Row[]>([]);
-  const [properties, setProperties] = useState<Row[]>([]);
   const [units, setUnits] = useState<Row[]>([]);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const properties = useProperties([
+    ...units.map((u) => u["propertyId"]),
+    ...(editor?.propertyId ? [editor.propertyId] : []),
+  ]);
+  // Label of the editor's enquiry when it is not among the searched options.
+  const [enquiryName, setEnquiryName] = useState("");
+  useEffect(() => {
+    const id = editor?.enquiryId;
+    if (!id) return setEnquiryName("");
+    let current = true;
+    void fetchEnquiry(id)
+      .then((e) => current && setEnquiryName(enquiryLabel(e)))
+      .catch(() => current && setEnquiryName(""));
+    return () => {
+      current = false;
+    };
+  }, [editor?.enquiryId]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [editor, setEditor] = useState<Editor | null>(null);
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<Row[]>([]);
   const fail = (e: unknown, fallback: string) =>
@@ -145,11 +184,9 @@ export function LiveQuotesPage() {
   }, []);
   useEffect(() => {
     void load();
-    void Promise.all([
-      api<{ enquiries: Row[] }>("/staff/enquiries").then((r) => setEnquiries(r.enquiries)),
-      api<{ properties: Row[] }>("/properties").then((r) => setProperties(r.properties)),
-      api<{ units: Row[] }>("/units").then((r) => setUnits(r.units)),
-    ]).catch((e) => fail(e, "Unable to load quotation selectors."));
+    void api<{ units: Row[] }>("/units")
+      .then((r) => setUnits(r.units))
+      .catch((e) => fail(e, "Unable to load quotation selectors."));
   }, [load]);
 
   const set = (patch: Partial<Editor>) => setEditor((e) => (e ? { ...e, ...patch } : e));
@@ -271,458 +308,505 @@ export function LiveQuotesPage() {
     return `${text(property?.["name"]) || "Property"} · ${text(unit?.["name"]) || "Unit"}`;
   };
   const datesFixed = editor?.mode !== "create";
+  const total = (q: Row) => inr(((q["snapshot"] ?? {}) as Record<string, unknown>)["totalPaise"]);
+  const create = () => (setError(""), setEditor(blankEditor()), setNotice(""));
 
   return (
-    <main className="page-width account-page">
-      <p className="eyebrow">LIVE OPERATIONS</p>
-      <h1>Quotations</h1>
-      <p>
-        Versioned offers priced from approved rate rules. Approved and shared versions are
-        immutable.
-      </p>
-      {error && (
-        <p role="alert" className="validation-error">
-          {error}
-        </p>
-      )}
-      {notice && <p role="status">{notice}</p>}
-      {can("quotes.create") && !editor && (
-        <Button onClick={() => (setEditor(blankEditor()), setNotice(""))}>Create quotation</Button>
+    <LivePage
+      title="Quotations"
+      description="Versioned offers priced from approved rate rules. Approved and shared versions are immutable."
+      actions={
+        can("quotes.create") && (
+          <Button onClick={create}>
+            <Plus /> Create quotation
+          </Button>
+        )
+      }
+    >
+      <Feedback
+        error={editor ? "" : error}
+        notice={notice}
+        onDismiss={() => (setError(""), setNotice(""))}
+      />
+      {loading ? (
+        <Loading label="Loading quotations…" />
+      ) : !rows.length ? (
+        <EmptyState
+          title="No quotations yet"
+          description="Quotations are created from enquiries and priced from approved rates."
+          action={
+            can("quotes.create") && (
+              <Button variant="outline" onClick={create}>
+                <Plus /> Create quotation
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <Table
+          headers={["Quotation", "Property and unit", "Stay", "Total", "Expires", "Status", ""]}
+        >
+          {rows.map((row) => {
+            const status = quoteStatus(row);
+            return (
+              <tr key={row._id}>
+                <td>
+                  <Cell
+                    primary={text(row["seriesNumber"]) || "Quotation"}
+                    secondary={`Version ${text(row["version"])} · qty ${text(row["quantity"])}`}
+                  />
+                </td>
+                <td>{propertyName(row["unitId"])}</td>
+                <td className="ops-nowrap">
+                  <Cell
+                    primary={`${text(row["checkIn"])} → ${text(row["checkOut"])}`}
+                    secondary={`${nights(text(row["checkIn"]), text(row["checkOut"]))} nights`}
+                  />
+                </td>
+                <td className="ops-num">{total(row)}</td>
+                <td className="ops-nowrap">{istDisplay(row["expiresAt"])}</td>
+                <td>
+                  <Badge>{status}</Badge>
+                </td>
+                <Actions>
+                  {status === "Draft" && can("quotes.create") && (
+                    <Button size="sm" variant="outline" onClick={() => void open(row._id, "edit")}>
+                      Edit
+                    </Button>
+                  )}
+                  {status === "Draft" && can("quotes.manage") && (
+                    <Button
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => void act(`/quotes/${row._id}/approve`, "Quotation approved.")}
+                    >
+                      Approve
+                    </Button>
+                  )}
+                  {status === "Approved" && can("quotes.manage") && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void act(`/quotes/${row._id}/share`, "Marked as shared.")}
+                    >
+                      Mark shared
+                    </Button>
+                  )}
+                  {["Approved", "Shared"].includes(status) && can("quotes.create") && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void open(row._id, "revise")}
+                    >
+                      Revise
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      void api<Row[]>(`/quotes/${row._id}/history`)
+                        .then(setHistory)
+                        .catch((e) => fail(e, "Unable to load history."))
+                    }
+                  >
+                    History
+                  </Button>
+                </Actions>
+              </tr>
+            );
+          })}
+        </Table>
       )}
 
-      {editor && (
-        <section className="framed-tool profile-form" aria-label="Quotation editor">
-          <h2>
-            {editor.mode === "create"
-              ? "New quotation"
-              : editor.mode === "edit"
-                ? "Edit draft"
-                : "Revise quotation"}
-          </h2>
-          <label className="field-label">
-            Enquiry
-            <select
-              value={editor.enquiryId}
-              disabled={datesFixed}
-              onChange={(e) => {
-                const enquiry = enquiries.find((x) => x._id === e.target.value);
-                set({ enquiryId: e.target.value, alias: editor.alias || text(enquiry?.["alias"]) });
-              }}
-            >
-              <option value="">Select enquiry</option>
-              {enquiries.map((x) => (
-                <option key={x._id} value={x._id}>
-                  {text(x["alias"]) || x._id} · {text(x["stage"])}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field-label">
-            Property
-            <select
-              value={editor.propertyId}
-              disabled={datesFixed}
-              onChange={(e) => {
-                const p = properties.find((x) => x._id === e.target.value);
-                set({
-                  propertyId: e.target.value,
-                  propertyPublicId: text(p?.["publicId"]),
-                  propertyName: text(p?.["name"]),
-                  zone: text(p?.["zone"]),
-                  unitId: "",
-                  roomLabel: "",
-                  appliedRates: [],
-                  pricing: null,
-                });
-              }}
-            >
-              <option value="">Select property</option>
-              {properties.map((x) => (
-                <option key={x._id} value={x._id}>
-                  {text(x["name"]) || text(x["publicId"])}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field-label">
-            Room or bed
-            <select
-              value={editor.unitId}
-              disabled={datesFixed}
-              onChange={(e) => {
-                const u = units.find((x) => x._id === e.target.value);
-                set({
-                  unitId: e.target.value,
-                  roomLabel: text(u?.["name"]),
-                  appliedRates: [],
-                  pricing: null,
-                });
-              }}
-            >
-              <option value="">Select unit</option>
-              {units
-                .filter((x) => !editor.propertyId || text(x["propertyId"]) === editor.propertyId)
-                .filter((x) => x["archived"] !== true)
-                .map((x) => (
-                  <option key={x._id} value={x._id}>
-                    {text(x["name"])} · {text(x["kind"])} · capacity {text(x["capacity"])}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <div className="hero-actions">
-            <label className="field-label">
-              Check-in
-              <Input
-                type="date"
-                value={editor.checkIn}
-                disabled={datesFixed}
-                onChange={(e) => set({ checkIn: e.target.value, appliedRates: [], pricing: null })}
-              />
-            </label>
-            <label className="field-label">
-              Check-out (exclusive)
-              <Input
-                type="date"
-                value={editor.checkOut}
-                disabled={datesFixed}
-                onChange={(e) => set({ checkOut: e.target.value, appliedRates: [], pricing: null })}
-              />
-            </label>
-            <label className="field-label">
-              Quantity
-              <Input
-                type="number"
-                min={1}
-                value={editor.quantity}
-                disabled={datesFixed}
-                onChange={(e) => set({ quantity: e.target.value, appliedRates: [], pricing: null })}
-              />
-            </label>
-          </div>
-          <p>{stayNights > 0 ? `${stayNights} nights` : "Choose ordered dates."}</p>
-          <div className="hero-actions">
-            <label className="field-label">
-              Guest alias
-              <Input value={editor.alias} onChange={(e) => set({ alias: e.target.value })} />
-            </label>
-            <label className="field-label">
-              Guests
-              <Input
-                type="number"
-                min={1}
-                value={editor.guests}
-                onChange={(e) => set({ guests: e.target.value })}
-              />
-            </label>
-            <label className="field-label">
-              Room label
-              <Input
-                value={editor.roomLabel}
-                onChange={(e) => set({ roomLabel: e.target.value })}
-              />
-            </label>
-            <label className="field-label">
-              Expires (IST)
-              <Input
-                type="datetime-local"
-                value={editor.expiresAtIst}
-                onChange={(e) => set({ expiresAtIst: e.target.value })}
-              />
-            </label>
-          </div>
-          <p>
-            {editor.propertyName || "No property"} · {editor.propertyPublicId || "—"} · zone{" "}
-            {editor.zone || "—"}
-          </p>
+      <FormDialog
+        open={history.length > 0}
+        wide
+        title="Quotation history"
+        description="Every version is kept; revisions supersede earlier versions."
+        onClose={() => setHistory([])}
+      >
+        <Table headers={["Version", "Status", "Total", "Supersedes"]}>
+          {history.map((h) => (
+            <tr key={h._id}>
+              <td>v{text(h["version"])}</td>
+              <td>
+                <Badge>{quoteStatus(h)}</Badge>
+              </td>
+              <td className="ops-num">{total(h)}</td>
+              <td>
+                {h["previousQuoteId"]
+                  ? `v${text(history.find((x) => x._id === text(h["previousQuoteId"]))?.["version"]) || "earlier"}`
+                  : "—"}
+              </td>
+            </tr>
+          ))}
+        </Table>
+      </FormDialog>
 
-          <h3>Pricing</h3>
-          <div className="hero-actions">
-            <label className="field-label">
-              Pricing basis
-              <select
-                value={editor.basis}
-                onChange={(e) =>
-                  set({ basis: e.target.value as Basis, appliedRates: [], pricing: null })
-                }
-              >
-                <option>Nightly</option>
-                <option>Package</option>
-                {can("quotes.manage") && <option>Custom</option>}
-              </select>
-            </label>
-            <Button variant="outline" onClick={() => void loadPricing()}>
-              Load approved pricing
-            </Button>
-          </div>
-          {editor.appliedRates.length > 0 ? (
-            <ul aria-label="Applied rates">
-              {editor.appliedRates.map((r) => (
-                <li key={`${r.rateRuleId}-${r.from}`}>
-                  {r.kind} · {r.from} → {r.to} · {inr(r.amountPaise)}
-                  {r.packageNights ? ` (${r.packageNights}-night package)` : " per night"} ·{" "}
-                  {r.source}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p>No applied rates loaded. Load the approved pricing before saving.</p>
-          )}
-          {editor.pricing && (
-            <p>
-              Approved rent {inr(editor.pricing.rentPaise)} · rate-card deposit{" "}
-              {inr(editor.pricing.depositPaise)} · maximum discount{" "}
-              {inr(editor.pricing.maxDiscountPaise)}
-            </p>
-          )}
-          {editor.basis === "Custom" && (
-            <>
-              <label className="field-label">
-                <input
-                  type="checkbox"
-                  checked={editor.customApproved}
-                  onChange={(e) => set({ customApproved: e.target.checked })}
-                />{" "}
-                I approve this custom stay price
-              </label>
-              <label className="field-label">
-                Custom pricing reason
-                <Input
-                  value={editor.customReason}
-                  onChange={(e) => set({ customReason: e.target.value })}
+      <FormDialog
+        open={editor !== null}
+        wide
+        title={
+          editor?.mode === "create"
+            ? "New quotation"
+            : editor?.mode === "edit"
+              ? "Edit draft quotation"
+              : "Revise quotation"
+        }
+        description="Amounts are in paise. Load the approved pricing before saving."
+        error={error}
+        busy={busy}
+        submitLabel={editor?.mode === "revise" ? "Create revision" : "Save quotation"}
+        onClose={() => (setEditor(null), setError(""))}
+        onSubmit={() => void save()}
+      >
+        {editor && (
+          <>
+            <h3>Stay</h3>
+            <FormGrid columns={3}>
+              <Field label="Enquiry">
+                <SearchSelect
+                  value={editor.enquiryId}
+                  disabled={datesFixed}
+                  onChange={(enquiryId) => set({ enquiryId })}
+                  load={enquiryLoader}
+                  selectedLabel={enquiryName}
+                  placeholder="Select enquiry"
+                  searchPlaceholder="Search kind, channel, stage or ID"
+                  emptyText="No enquiries match."
+                  label="Enquiry"
                 />
-              </label>
-            </>
-          )}
-
-          <h3>Charge lines</h3>
-          <p>
-            The first line is the stay rent and must match the approved pricing (except Custom).
-          </p>
-          {editor.lines.map((line, i) => (
-            <fieldset
-              key={`${line.lineId}-${i}`}
-              className="hero-actions"
-              aria-label={`Charge line ${i + 1}`}
-            >
-              <label className="field-label">
-                Description
-                <Input value={line.label} onChange={(e) => setLine(i, { label: e.target.value })} />
-              </label>
-              <label className="field-label">
-                Quantity
+              </Field>
+              <Field label="Property">
+                <PropertySelect
+                  properties={properties}
+                  value={editor.propertyId}
+                  state="Published"
+                  disabled={datesFixed}
+                  onChange={(propertyId) => {
+                    // The selector's search results are cached, so the chosen record is known.
+                    const p = properties.find((x) => x._id === propertyId);
+                    set({
+                      propertyId,
+                      propertyPublicId: text(p?.["publicId"]),
+                      propertyName: text(p?.["name"]),
+                      zone: text(p?.["zone"]),
+                      unitId: "",
+                      roomLabel: "",
+                      appliedRates: [],
+                      pricing: null,
+                    });
+                  }}
+                />
+              </Field>
+              <Field label="Room or bed">
+                <select
+                  value={editor.unitId}
+                  disabled={datesFixed}
+                  onChange={(e) => {
+                    const u = units.find((x) => x._id === e.target.value);
+                    set({
+                      unitId: e.target.value,
+                      roomLabel: text(u?.["name"]),
+                      appliedRates: [],
+                      pricing: null,
+                    });
+                  }}
+                >
+                  <option value="">Select unit</option>
+                  {units
+                    .filter(
+                      (x) => !editor.propertyId || text(x["propertyId"]) === editor.propertyId,
+                    )
+                    .filter((x) => x["archived"] !== true)
+                    .map((x) => (
+                      <option key={x._id} value={x._id}>
+                        {text(x["name"])} · {text(x["kind"])} · capacity {text(x["capacity"])}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+              <Field label="Check-in">
+                <Input
+                  type="date"
+                  value={editor.checkIn}
+                  disabled={datesFixed}
+                  onChange={(e) =>
+                    set({ checkIn: e.target.value, appliedRates: [], pricing: null })
+                  }
+                />
+              </Field>
+              <Field
+                label="Check-out (exclusive)"
+                hint={stayNights > 0 ? `${stayNights} nights` : "Choose ordered dates."}
+              >
+                <Input
+                  type="date"
+                  value={editor.checkOut}
+                  disabled={datesFixed}
+                  onChange={(e) =>
+                    set({ checkOut: e.target.value, appliedRates: [], pricing: null })
+                  }
+                />
+              </Field>
+              <Field label="Quantity">
                 <Input
                   type="number"
                   min={1}
-                  value={String(line.quantity)}
-                  onChange={(e) => setLine(i, { quantity: Number(e.target.value) })}
+                  value={editor.quantity}
+                  disabled={datesFixed}
+                  onChange={(e) =>
+                    set({ quantity: e.target.value, appliedRates: [], pricing: null })
+                  }
                 />
-              </label>
-              <label className="field-label">
-                Unit amount (paise)
-                <Input
-                  inputMode="numeric"
-                  value={line.unitPaise}
-                  onChange={(e) => setLine(i, { unitPaise: e.target.value })}
-                />
-              </label>
-              <label className="field-label">
-                Tax (basis points)
+              </Field>
+            </FormGrid>
+            <FormGrid columns={4}>
+              <Field label="Guest alias">
+                <Input value={editor.alias} onChange={(e) => set({ alias: e.target.value })} />
+              </Field>
+              <Field label="Guests">
                 <Input
                   type="number"
-                  min={0}
-                  max={10000}
-                  value={String(line.taxBps)}
-                  onChange={(e) => setLine(i, { taxBps: Number(e.target.value) })}
+                  min={1}
+                  value={editor.guests}
+                  onChange={(e) => set({ guests: e.target.value })}
                 />
-              </label>
-              <label className="field-label">
-                <input
-                  type="checkbox"
-                  checked={line.taxInclusive}
-                  onChange={(e) => setLine(i, { taxInclusive: e.target.checked })}
-                />{" "}
-                Tax inclusive
-              </label>
-              {i > 0 && (
-                <Button
-                  variant="outline"
-                  onClick={() => set({ lines: editor.lines.filter((_, j) => j !== i) })}
-                >
-                  Remove line
-                </Button>
-              )}
-            </fieldset>
-          ))}
-          <Button
-            variant="outline"
-            onClick={() =>
-              set({
-                lines: [
-                  ...editor.lines,
-                  {
-                    ...blankLine(editor.lines.length),
-                    lineId: `line-${Date.now().toString(36)}`,
-                  },
-                ],
-              })
-            }
-          >
-            Add charge line
-          </Button>
-          <div className="hero-actions">
-            <label className="field-label">
-              Discount (paise)
-              <Input
-                inputMode="numeric"
-                value={editor.discountPaise}
-                onChange={(e) => set({ discountPaise: e.target.value })}
-              />
-            </label>
-            <label className="field-label">
-              Refundable deposit (paise)
-              <Input
-                inputMode="numeric"
-                value={editor.depositPaise}
-                onChange={(e) => set({ depositPaise: e.target.value })}
-              />
-            </label>
-            <label className="field-label">
-              Booking token (paise)
-              <Input
-                inputMode="numeric"
-                value={editor.tokenPaise}
-                onChange={(e) => set({ tokenPaise: e.target.value })}
-              />
-            </label>
-          </div>
-          {totals && "error" in totals ? (
-            <p className="validation-error">{totals.error}</p>
-          ) : (
-            totals && (
-              <p aria-label="Totals preview">
-                Net {inr(totals.net)} · Tax {inr(totals.tax)} · Charges {inr(totals.charges)} ·
-                Total {inr(totals.total)} · Balance {inr(totals.balance)}
-              </p>
-            )
-          )}
+              </Field>
+              <Field label="Room label">
+                <Input
+                  value={editor.roomLabel}
+                  onChange={(e) => set({ roomLabel: e.target.value })}
+                />
+              </Field>
+              <Field label="Expires (IST)">
+                <Input
+                  type="datetime-local"
+                  value={editor.expiresAtIst}
+                  onChange={(e) => set({ expiresAtIst: e.target.value })}
+                />
+              </Field>
+            </FormGrid>
 
-          <h3>Terms</h3>
-          <label className="field-label">
-            Terms
-            <textarea value={editor.terms} onChange={(e) => set({ terms: e.target.value })} />
-          </label>
-          <label className="field-label">
-            Cancellation terms
-            <textarea
-              value={editor.cancellationTerms}
-              onChange={(e) => set({ cancellationTerms: e.target.value })}
-            />
-          </label>
-          <label className="field-label">
-            Extension terms
-            <textarea
-              value={editor.extensionTerms}
-              onChange={(e) => set({ extensionTerms: e.target.value })}
-            />
-          </label>
-          <label className="field-label">
-            Payment instruction
-            <textarea
-              value={editor.paymentInstruction}
-              onChange={(e) => set({ paymentInstruction: e.target.value })}
-            />
-          </label>
-          <div className="hero-actions">
-            <Button disabled={busy} onClick={() => void save()}>
-              {editor.mode === "revise" ? "Create revision" : "Save quotation"}
-            </Button>
-            <Button variant="outline" onClick={() => setEditor(null)}>
-              Cancel
-            </Button>
-          </div>
-        </section>
-      )}
-
-      {loading ? (
-        <p role="status">Loading…</p>
-      ) : !rows.length ? (
-        <p>No quotations yet.</p>
-      ) : (
-        <div className="framed-tool">
-          {rows.map((row) => {
-            const status = quoteStatus(row);
-            const s = (row["snapshot"] ?? {}) as Record<string, unknown>;
-            return (
-              <article key={row._id} className="ops-row-actions">
-                <div>
-                  <strong>
-                    {text(row["seriesNumber"]) || row._id} · v{text(row["version"])}
-                  </strong>
-                  <small>
-                    {status} · {propertyName(row["unitId"])} · {text(row["checkIn"])} →{" "}
-                    {text(row["checkOut"])} · qty {text(row["quantity"])} · total{" "}
-                    {inr(s["totalPaise"])} · expires {istDisplay(row["expiresAt"])}
-                  </small>
-                </div>
-                {status === "Draft" && can("quotes.create") && (
-                  <Button variant="outline" onClick={() => void open(row._id, "edit")}>
-                    Edit draft
-                  </Button>
-                )}
-                {status === "Draft" && can("quotes.manage") && (
-                  <Button
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => void act(`/quotes/${row._id}/approve`, "Quotation approved.")}
-                  >
-                    Approve
-                  </Button>
-                )}
-                {status === "Approved" && can("quotes.manage") && (
-                  <Button
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => void act(`/quotes/${row._id}/share`, "Marked as shared.")}
-                  >
-                    Mark shared
-                  </Button>
-                )}
-                {["Approved", "Shared"].includes(status) && can("quotes.create") && (
-                  <Button variant="outline" onClick={() => void open(row._id, "revise")}>
-                    Revise
-                  </Button>
-                )}
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    void api<Row[]>(`/quotes/${row._id}/history`)
-                      .then(setHistory)
-                      .catch((e) => fail(e, "Unable to load history."))
+            <h3>Pricing</h3>
+            <FormGrid columns={3}>
+              <Field label="Pricing basis">
+                <select
+                  value={editor.basis}
+                  onChange={(e) =>
+                    set({ basis: e.target.value as Basis, appliedRates: [], pricing: null })
                   }
                 >
-                  History
+                  <option>Nightly</option>
+                  <option>Package</option>
+                  {can("quotes.manage") && <option>Custom</option>}
+                </select>
+              </Field>
+              <div className="ops-field-action">
+                <Button type="button" variant="outline" onClick={() => void loadPricing()}>
+                  Load approved pricing
                 </Button>
-              </article>
-            );
-          })}
-        </div>
-      )}
-      {history.length > 0 && (
-        <section className="framed-tool" aria-label="Quotation history">
-          <h2>Quotation history</h2>
-          {history.map((h) => (
-            <p key={h._id}>
-              v{text(h["version"])} · {quoteStatus(h)} · total{" "}
-              {inr(((h["snapshot"] ?? {}) as Record<string, unknown>)["totalPaise"])}
-              {h["previousQuoteId"] ? ` · supersedes ${text(h["previousQuoteId"])}` : ""}
+              </div>
+            </FormGrid>
+            {editor.pricing && (
+              <Details
+                items={[
+                  ["Approved rent", inr(editor.pricing.rentPaise)],
+                  ["Rate-card deposit", inr(editor.pricing.depositPaise)],
+                  ["Maximum discount", inr(editor.pricing.maxDiscountPaise)],
+                ]}
+              />
+            )}
+            {editor.appliedRates.length > 0 ? (
+              <Table headers={["Applied rate", "From", "To", "Amount", "Source"]}>
+                {editor.appliedRates.map((r) => (
+                  <tr key={`${r.rateRuleId}-${r.from}`}>
+                    <td>{r.kind}</td>
+                    <td>{r.from}</td>
+                    <td>{r.to}</td>
+                    <td className="ops-num">
+                      {inr(r.amountPaise)}
+                      {r.packageNights ? ` (${r.packageNights}-night package)` : " / night"}
+                    </td>
+                    <td>{r.source}</td>
+                  </tr>
+                ))}
+              </Table>
+            ) : (
+              <p className="ops-note">No applied rates loaded yet.</p>
+            )}
+            {editor.basis === "Custom" && (
+              <FormGrid>
+                <Check
+                  label="I approve this custom stay price"
+                  checked={editor.customApproved}
+                  onChange={(customApproved) => set({ customApproved })}
+                />
+                <Field label="Custom pricing reason">
+                  <Input
+                    value={editor.customReason}
+                    onChange={(e) => set({ customReason: e.target.value })}
+                  />
+                </Field>
+              </FormGrid>
+            )}
+
+            <h3>Charge lines</h3>
+            <p className="ops-note">
+              The first line is the stay rent and must match the approved pricing (except Custom).
             </p>
-          ))}
-          <Button variant="outline" onClick={() => setHistory([])}>
-            Close history
-          </Button>
-        </section>
-      )}
-    </main>
+            <div className="ops-lines">
+              {editor.lines.map((line, i) => (
+                <fieldset
+                  key={`${line.lineId}-${i}`}
+                  className="ops-line"
+                  aria-label={`Charge line ${i + 1}`}
+                >
+                  <Field label="Description">
+                    <Input
+                      value={line.label}
+                      onChange={(e) => setLine(i, { label: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Quantity">
+                    <Input
+                      type="number"
+                      min={1}
+                      value={String(line.quantity)}
+                      onChange={(e) => setLine(i, { quantity: Number(e.target.value) })}
+                    />
+                  </Field>
+                  <Field label="Unit amount (paise)">
+                    <Input
+                      inputMode="numeric"
+                      value={line.unitPaise}
+                      onChange={(e) => setLine(i, { unitPaise: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Tax (bps)">
+                    <Input
+                      type="number"
+                      min={0}
+                      max={10000}
+                      value={String(line.taxBps)}
+                      onChange={(e) => setLine(i, { taxBps: Number(e.target.value) })}
+                    />
+                  </Field>
+                  <Check
+                    label="Tax inclusive"
+                    checked={line.taxInclusive}
+                    onChange={(taxInclusive) => setLine(i, { taxInclusive })}
+                  />
+                  <div className="ops-field-action">
+                    {i > 0 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => set({ lines: editor.lines.filter((_, j) => j !== i) })}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-3"
+              onClick={() =>
+                set({
+                  lines: [
+                    ...editor.lines,
+                    {
+                      ...blankLine(editor.lines.length),
+                      lineId: `line-${Date.now().toString(36)}`,
+                    },
+                  ],
+                })
+              }
+            >
+              <Plus /> Add charge line
+            </Button>
+            <FormGrid columns={3}>
+              <Field label="Discount (paise)">
+                <Input
+                  inputMode="numeric"
+                  value={editor.discountPaise}
+                  onChange={(e) => set({ discountPaise: e.target.value })}
+                />
+              </Field>
+              <Field label="Refundable deposit (paise)">
+                <Input
+                  inputMode="numeric"
+                  value={editor.depositPaise}
+                  onChange={(e) => set({ depositPaise: e.target.value })}
+                />
+              </Field>
+              <Field label="Booking token (paise)">
+                <Input
+                  inputMode="numeric"
+                  value={editor.tokenPaise}
+                  onChange={(e) => set({ tokenPaise: e.target.value })}
+                />
+              </Field>
+            </FormGrid>
+            {totals && "error" in totals ? (
+              <p className="ops-feedback error mt-3">{totals.error}</p>
+            ) : (
+              totals && (
+                <div className="ops-totals" aria-label="Totals preview">
+                  <span>
+                    Net <strong>{inr(totals.net)}</strong>
+                  </span>
+                  <span>
+                    Tax <strong>{inr(totals.tax)}</strong>
+                  </span>
+                  <span>
+                    Charges <strong>{inr(totals.charges)}</strong>
+                  </span>
+                  <span className="grand">
+                    Total <strong>{inr(totals.total)}</strong>
+                  </span>
+                  <span>
+                    Balance <strong>{inr(totals.balance)}</strong>
+                  </span>
+                </div>
+              )
+            )}
+
+            <h3>Terms</h3>
+            <FormGrid>
+              <Field label="Terms">
+                <textarea value={editor.terms} onChange={(e) => set({ terms: e.target.value })} />
+              </Field>
+              <Field label="Cancellation terms">
+                <textarea
+                  value={editor.cancellationTerms}
+                  onChange={(e) => set({ cancellationTerms: e.target.value })}
+                />
+              </Field>
+              <Field label="Extension terms">
+                <textarea
+                  value={editor.extensionTerms}
+                  onChange={(e) => set({ extensionTerms: e.target.value })}
+                />
+              </Field>
+              <Field label="Payment instruction">
+                <textarea
+                  value={editor.paymentInstruction}
+                  onChange={(e) => set({ paymentInstruction: e.target.value })}
+                />
+              </Field>
+            </FormGrid>
+          </>
+        )}
+      </FormDialog>
+    </LivePage>
   );
 }

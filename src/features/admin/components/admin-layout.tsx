@@ -30,7 +30,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 export const adminLinks = [
   { path: "/admin", label: "Overview", icon: Activity },
@@ -51,7 +51,15 @@ export const adminLinks = [
  * Live operations shell. Every page under it reads and writes the server; there is no
  * browser-local training workspace, undo or reset behind the console.
  */
-export function AdminLayout() {
+export function AdminLayout({
+  account,
+  children,
+}: {
+  /** Signed-in account controls rendered in the console header. */
+  account?: ReactNode;
+  /** Page content; defaults to the routed outlet. */
+  children?: ReactNode;
+} = {}) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -65,7 +73,7 @@ export function AdminLayout() {
           title={item.label}
           className={path === item.path ? "ops-nav-item active" : "ops-nav-item"}
         >
-          <Link to={item.path} onClick={() => setDrawer(false)}>
+          <Link to={item.path} activeOptions={{ exact: true }} onClick={() => setDrawer(false)}>
             <item.icon />
             {!mini && <span>{item.label}</span>}
           </Link>
@@ -116,7 +124,8 @@ export function AdminLayout() {
             </Button>
             <span>Operations console</span>
           </div>
-          <div className="flex gap-2 items-center">
+          <div className="ops-header-actions">
+            {account}
             <Button asChild variant="outline" className="ops-customer-link">
               <Link to="/">
                 Customer site <ArrowUpRight />
@@ -124,9 +133,7 @@ export function AdminLayout() {
             </Button>
           </div>
         </header>
-        <main className="ops-main">
-          <Outlet />
-        </main>
+        <main className="ops-main">{children ?? <Outlet />}</main>
         <footer className="ops-footer">
           <span>Changes are recorded in the server audit trail</span>
         </footer>
@@ -138,6 +145,7 @@ export function AdminLayout() {
             <SheetDescription>Live operations console</SheetDescription>
           </SheetHeader>
           {nav()}
+          {account && <div className="ops-drawer-account">{account}</div>}
         </SheetContent>
       </Sheet>
     </div>
