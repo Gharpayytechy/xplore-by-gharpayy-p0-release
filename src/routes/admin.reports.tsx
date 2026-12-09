@@ -4,13 +4,13 @@ import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/admin/reports")({
   head: () => ({
     ...exploreHead(
-      "Training reports — local training",
-      "Isolated xplore operations training workspace. No live operational data or staff authentication.",
+      "Operations reports",
+      "Authenticated Xplore operations console backed by live server records.",
     ),
     meta: [
       ...exploreHead(
-        "Training reports — local training",
-        "Isolated xplore operations training workspace. No live operational data or staff authentication.",
+        "Operations reports",
+        "Authenticated Xplore operations console backed by live server records.",
       ).meta,
       { name: "robots", content: "noindex, nofollow" },
     ],

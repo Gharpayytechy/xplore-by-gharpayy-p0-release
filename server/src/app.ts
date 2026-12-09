@@ -35,7 +35,7 @@ export function createApp(
       methods: ["GET", "HEAD", "OPTIONS", "POST", "PATCH"],
       credentials: true,
       allowedHeaders: ["Content-Type", "X-Xplore-CSRF"],
-      exposedHeaders: ["X-Request-Id"],
+      exposedHeaders: ["X-Request-Id", "Content-Disposition"],
       preflightContinue: true,
     }),
   );

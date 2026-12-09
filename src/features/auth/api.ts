@@ -86,13 +86,18 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, method = "GET", data?: object): Promise<T> {
+/** Base URL of the versioned API, shared by JSON calls and authenticated downloads. */
+export function apiBase() {
   const origin =
     import.meta.env["VITE_XPLORE_API_ORIGIN"] ??
     (["localhost", "127.0.0.1"].includes(window.location.hostname)
       ? `${window.location.protocol}//${window.location.hostname}:4000`
       : "");
-  const response = await fetch(`${origin}/api/v1${path}`, {
+  return `${origin}/api/v1`;
+}
+
+export async function api<T>(path: string, method = "GET", data?: object): Promise<T> {
+  const response = await fetch(`${apiBase()}${path}`, {
     method,
     credentials: "include",
     headers:

@@ -23,6 +23,7 @@ export type AllModels = ReturnType<typeof authModels> &
   ReturnType<typeof propertyModels> &
   Record<string, any>;
 const modelCache = new WeakMap<Connection, AllModels>();
+const descriptiveDefaults = new Set(["allocated in transaction", "approved zone list"]);
 const types = {
   "Schema.Types.ObjectId": Schema.Types.ObjectId,
   String,
@@ -104,8 +105,13 @@ function buildSchema(manifest: SchemaManifest, name: (typeof extraCollections)[n
       ...(field.enum && { enum: field.enum }),
       ...(field.immutable && { immutable: true }),
       ...(field.sensitive && { select: false }),
-      ...(field.default !== null &&
-        typeof field.default !== "object" && { default: field.default }),
+      // Manifest defaults are partly descriptive ("server clock", "allocated in transaction");
+      // only literal values become Mongoose defaults, matching the auth model mapping.
+      ...(field.default === "server clock"
+        ? { default: Date.now }
+        : field.default !== null &&
+          typeof field.default !== "object" &&
+          !descriptiveDefaults.has(String(field.default)) && { default: field.default }),
     });
   }
   for (const [arrayName, fields] of arrays)

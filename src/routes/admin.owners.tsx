@@ -4,13 +4,13 @@ import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/admin/owners")({
   head: () => ({
     ...exploreHead(
-      "Owner onboarding — local training",
-      "Isolated Xplore operations training workspace with browser-local records.",
+      "Owner onboarding",
+      "Authenticated Xplore operations console backed by live server records.",
     ),
     meta: [
       ...exploreHead(
-        "Owner onboarding — local training",
-        "Isolated Xplore operations training workspace with browser-local records.",
+        "Owner onboarding",
+        "Authenticated Xplore operations console backed by live server records.",
       ).meta,
       { name: "robots", content: "noindex, nofollow" },
     ],

@@ -32,8 +32,16 @@ export class HttpError extends Error {
   }
 }
 
+/** Integer paise travel as exact decimal strings; JSON has no 64-bit integer type. */
+function exactIntegers(_key: string, value: unknown) {
+  return typeof value === "bigint" ? value.toString() : value;
+}
+
 export function sendData<T>(res: Response, data: T): void {
-  res.status(200).json({ data, requestId: res.locals.requestId });
+  res
+    .status(200)
+    .type("application/json")
+    .send(JSON.stringify({ data, requestId: res.locals.requestId }, exactIntegers));
 }
 
 export function sendError(res: Response, code: ErrorCode): void {

@@ -107,7 +107,10 @@ test("unknown routes return a standard 404 and logs omit request-controlled secr
 test("CORS allows the configured origin and denies a different origin", async () => {
   const response = await fetch(`${base}/api/v1/health`, { headers: { Origin: allowed } });
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), allowed);
-  assert.equal(response.headers.get("Access-Control-Expose-Headers"), "X-Request-Id");
+  assert.equal(
+    response.headers.get("Access-Control-Expose-Headers"),
+    "X-Request-Id,Content-Disposition",
+  );
   await response.body.cancel();
 
   const preflight = await fetch(`${base}/api/v1/health`, {

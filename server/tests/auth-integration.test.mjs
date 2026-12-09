@@ -8,16 +8,20 @@ import mongoose from "mongoose";
 import { createApp } from "../dist/app.js";
 import { createAuthRouter } from "../dist/auth/routes.js";
 import { secret } from "../dist/auth/security.js";
+import { permissionsFor } from "../dist/auth/policy.js";
 import { loadSchemaManifest } from "../dist/database/schema-manifest.js";
+import { dropTemporaryDatabase } from "./temporary-database.mjs";
 
 test(
   "Phase 4 auth lifecycle on the isolated Xplore replica set",
   {
     skip: process.env.XPLORE_AUTH_INTEGRATION !== "1",
   },
-  async () => {
+  async (t) => {
     const uri = "mongodb://127.0.0.1:27018/?replicaSet=xplore-dev";
     const dbName = "xplore_auth_test_" + randomBytes(5).toString("hex");
+    // Runs even when the test fails, and only for this run's own database.
+    t.after(() => dropTemporaryDatabase(uri, dbName));
     const env = { ...process.env, MONGODB_URI: uri, MONGODB_DB_NAME: dbName, NODE_ENV: "test" };
     const adminEmail = "admin@example.test";
     const adminPassword = secret();
@@ -227,7 +231,8 @@ test(
       assert.deepEqual(
         (await request("/auth/external/session", 200, { cookie: externalCustomer.cookie })).data
           .permissions,
-        [],
+        // Customers may only create and read their own enquiries (approved enquiry phase).
+        ["enquiries.create", "enquiries.view"],
       );
       await request("/staff/users", 401, {
         method: "POST",
@@ -254,7 +259,8 @@ test(
               cookie: restricted.cookie,
             })
           ).data.permissions,
-          role === "Property Owner" ? [] : ["properties.view", "ownership.view", "units.view"],
+          // A password-change-pending session carries no business permissions.
+          [],
         );
         const password = secret();
         const full = await request(`/auth/${portal}/password`, 200, {
@@ -268,7 +274,7 @@ test(
               cookie: full.cookie,
             })
           ).data.permissions,
-          role === "Property Owner" ? [] : ["properties.view", "ownership.view", "units.view"],
+          [...permissionsFor(role, portal === "company" ? "Company" : "External", "Full")],
         );
         await request(`/auth/${otherPortal}/session`, 401, {
           cookie: full.cookie.replace(`xplore_${portal}=`, `xplore_${otherPortal}=`),
@@ -302,7 +308,12 @@ test(
         "requestId",
       ]);
       const live = await connection.db.listCollections().toArray();
-      assert.deepEqual(live.map(({ name }) => name).sort(), ["audit_events", "sessions", "users"]);
+      // Provisioning creates exactly the 17 canonical collections.
+      assert.deepEqual(
+        live.map(({ name }) => name).sort(),
+        Object.keys(loadSchemaManifest().collections).sort(),
+      );
+      assert.equal(live.length, 17);
       assert.ok(
         live.every(
           ({ options }) => options?.validator?.$jsonSchema?.additionalProperties === false,
