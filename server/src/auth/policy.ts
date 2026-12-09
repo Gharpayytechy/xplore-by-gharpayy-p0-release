@@ -35,7 +35,9 @@ export type Permission =
   | "quotes.view"
   | "quotes.manage"
   | "bookings.view"
-  | "bookings.manage";
+  | "bookings.manage"
+  | "finance.view"
+  | "finance.manage";
 
 interface RolePolicy {
   portal: Portal;
@@ -82,6 +84,8 @@ const roles = {
       "quotes.manage",
       "bookings.view",
       "bookings.manage",
+      "finance.view",
+      "finance.manage",
     ],
   },
   Operator: {
@@ -122,6 +126,8 @@ const roles = {
       "quotes.manage",
       "bookings.view",
       "bookings.manage",
+      "finance.view",
+      "finance.manage",
     ],
   },
   Reviewer: {

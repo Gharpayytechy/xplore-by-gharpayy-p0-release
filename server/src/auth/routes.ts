@@ -1627,6 +1627,302 @@ export function createAuthRouter(
     const db = (await database()) as any;
     sendData(res, await db.bookings.find({ archived: false }).sort({ checkIn: 1 }).lean());
   });
+  const invoicePayload = z.strictObject({
+    quoteId: idInput,
+    bookingId: idInput.optional(),
+    kind: z.enum(["Invoice", "Pro forma"]),
+    documentDate: z.string(),
+    dueDate: z.string(),
+    issuer: z.record(z.string(), z.unknown()),
+    snapshot: z.record(z.string(), z.unknown()),
+  });
+  router.post("/invoices", authenticateCompany, permit("finance.manage"), async (req, res) => {
+    const payload = input(invoicePayload, req.body);
+    const db = (await database()) as any;
+    const row = await db.connection.transaction(async (tx: any) => {
+      const quote = await db.quotes.findOne({ _id: payload.quoteId }).session(tx).lean();
+      if (
+        !quote ||
+        (payload.bookingId && !(await db.bookings.exists({ _id: payload.bookingId }).session(tx)))
+      )
+        throw new HttpError("CONFLICT");
+      const [created] = await db.invoices.create(
+        [
+          {
+            ...payload,
+            status: "Draft",
+            revision: 1,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        ],
+        { session: tx },
+      );
+      await db.audit_events.create(
+        [
+          {
+            requestId: res.locals.requestId,
+            actorUserId: authenticated(res).user._id,
+            action: "invoice.create",
+            entityType: "invoices",
+            entityId: created._id,
+            outcome: "Succeeded",
+          },
+        ],
+        { session: tx },
+      );
+      return created;
+    });
+    sendData(res, row);
+  });
+  router.get("/invoices", authenticateCompany, permit("finance.view"), async (_req, res) => {
+    const db = (await database()) as any;
+    sendData(res, await db.invoices.find({}).sort({ documentDate: -1 }).lean());
+  });
+  router.get("/invoices/:id", authenticateCompany, permit("finance.view"), async (req, res) => {
+    const db = (await database()) as any;
+    const invoice = await db.invoices.findById(req.params.id).lean();
+    if (!invoice) throw new HttpError("NOT_FOUND");
+    const ledger = await db.payments.aggregate([
+      { $match: { invoiceId: invoice._id } },
+      {
+        $group: {
+          _id: "$kind",
+          charge: { $sum: "$chargePaise" },
+          deposit: { $sum: "$depositPaise" },
+        },
+      },
+    ]);
+    const sum = (kind: string, field: string) =>
+      BigInt(ledger.find((x: any) => x._id === kind)?.[field] ?? 0);
+    const collected = sum("Collection", "charge");
+    const refunded = sum("Refund", "charge");
+    const heldDeposit = sum("Collection", "deposit") - sum("Refund", "deposit");
+    sendData(res, {
+      invoice,
+      ledger,
+      outstandingPaise: (
+        BigInt(invoice.snapshot.totalPaise ?? 0) -
+        collected +
+        refunded
+      ).toString(),
+      heldDepositPaise: heldDeposit.toString(),
+    });
+  });
+  router.patch("/invoices/:id", authenticateCompany, permit("finance.manage"), async (req, res) => {
+    const payload = input(
+      z.strictObject({
+        dueDate: z.string().optional(),
+        issuer: z.record(z.string(), z.unknown()).optional(),
+        snapshot: z.record(z.string(), z.unknown()).optional(),
+      }),
+      req.body,
+    );
+    const db = (await database()) as any;
+    const row = await db.invoices
+      .findOneAndUpdate(
+        { _id: req.params.id, status: "Draft" },
+        { $set: payload, $inc: { revision: 1 }, $currentDate: { updatedAt: true } },
+        { returnDocument: "after" },
+      )
+      .lean();
+    if (!row) throw new HttpError("CONFLICT");
+    sendData(res, row);
+  });
+  router.post(
+    "/invoices/:id/issue",
+    authenticateCompany,
+    permit("finance.manage"),
+    async (req, res) => {
+      const db = (await database()) as any;
+      const row = await db.connection.transaction(async (tx: any) => {
+        const invoice = await db.invoices
+          .findOne({ _id: req.params.id, status: "Draft" })
+          .session(tx)
+          .lean();
+        if (!invoice) throw new HttpError("CONFLICT");
+        const n = await nextNumber(db, invoice.kind === "Invoice" ? "invoice" : "proforma", tx);
+        const updated = await db.invoices
+          .findOneAndUpdate(
+            { _id: invoice._id, status: "Draft" },
+            {
+              $set: {
+                status: "Issued",
+                number: `${invoice.kind === "Invoice" ? "INV" : "PRO"}-${n}`,
+                issuedAt: new Date(),
+              },
+              $inc: { revision: 1 },
+            },
+            { returnDocument: "after", session: tx },
+          )
+          .lean();
+        await db.audit_events.create(
+          [
+            {
+              requestId: res.locals.requestId,
+              actorUserId: authenticated(res).user._id,
+              action: "invoice.issue",
+              entityType: "invoices",
+              entityId: invoice._id,
+              outcome: "Succeeded",
+            },
+          ],
+          { session: tx },
+        );
+        return updated;
+      });
+      sendData(res, row);
+    },
+  );
+  router.post(
+    "/invoices/:id/void",
+    authenticateCompany,
+    permit("finance.manage"),
+    async (req, res) => {
+      const p = input(z.strictObject({ reason: z.string().min(1).max(500) }), req.body);
+      const db = (await database()) as any;
+      const current = await db.invoices.findOne({ _id: req.params.id, status: "Issued" }).lean();
+      if (!current) throw new HttpError("CONFLICT");
+      const ledger = await db.payments.aggregate([
+        { $match: { invoiceId: current._id } },
+        {
+          $group: {
+            _id: "$kind",
+            charge: { $sum: "$chargePaise" },
+            deposit: { $sum: "$depositPaise" },
+          },
+        },
+      ]);
+      const positive = ledger
+        .filter((x: any) => x._id === "Collection")
+        .reduce((n: bigint, x: any) => n + BigInt(x.charge) + BigInt(x.deposit), 0n);
+      const refunded = ledger
+        .filter((x: any) => x._id === "Refund")
+        .reduce((n: bigint, x: any) => n + BigInt(x.charge) + BigInt(x.deposit), 0n);
+      if (positive > refunded) throw new HttpError("CONFLICT");
+      const row = await db.invoices
+        .findOneAndUpdate(
+          { _id: req.params.id, status: "Issued" },
+          {
+            $set: { status: "Void", voidedAt: new Date(), voidReason: p.reason },
+            $inc: { revision: 1 },
+          },
+          { returnDocument: "after" },
+        )
+        .lean();
+      if (!row) throw new HttpError("CONFLICT");
+      await db.audit_events.create({
+        requestId: res.locals.requestId,
+        actorUserId: authenticated(res).user._id,
+        action: "invoice.void",
+        entityType: "invoices",
+        entityId: row._id,
+        outcome: "Succeeded",
+      });
+      sendData(res, row);
+    },
+  );
+  const paymentPayload = z.strictObject({
+    invoiceId: idInput,
+    kind: z.enum(["Collection", "Refund", "Credit"]),
+    chargePaise: z.coerce.bigint().nonnegative(),
+    depositPaise: z.coerce.bigint().nonnegative(),
+    method: z.enum(["Cash record", "Bank record", "Other record"]).optional(),
+    reference: z.string().max(200).optional(),
+    referenceKey: z.string().max(200).optional(),
+    reason: z.string().max(500).optional(),
+    originalPaymentId: idInput.optional(),
+  });
+  router.post("/payments", authenticateCompany, permit("finance.manage"), async (req, res) => {
+    const payload = input(paymentPayload, req.body);
+    const db = (await database()) as any;
+    const row = await db.connection.transaction(async (tx: any) => {
+      const invoice = await db.invoices
+        .findOne({ _id: payload.invoiceId, status: "Issued" })
+        .session(tx)
+        .lean();
+      if (!invoice) throw new HttpError("CONFLICT");
+      const totals = await db.payments
+        .aggregate([
+          { $match: { invoiceId: invoice._id } },
+          {
+            $group: {
+              _id: "$kind",
+              charge: { $sum: "$chargePaise" },
+              deposit: { $sum: "$depositPaise" },
+            },
+          },
+        ])
+        .session(tx);
+      const collected = totals.find((x: any) => x._id === "Collection");
+      const refunds = totals.find((x: any) => x._id === "Refund");
+      if (
+        payload.kind === "Collection" &&
+        BigInt(collected?.charge ?? 0) + payload.chargePaise >
+          BigInt(invoice.snapshot.totalPaise ?? 0)
+      )
+        throw new HttpError("CONFLICT");
+      if (payload.kind === "Refund" && payload.originalPaymentId === undefined)
+        throw new HttpError("INVALID_BODY");
+      const collectedCharge = BigInt(collected?.charge ?? 0);
+      const collectedDeposit = BigInt(collected?.deposit ?? 0);
+      const refundedCharge = BigInt(refunds?.charge ?? 0);
+      const refundedDeposit = BigInt(refunds?.deposit ?? 0);
+      if (
+        payload.kind === "Refund" &&
+        (payload.chargePaise > collectedCharge - refundedCharge ||
+          payload.depositPaise > collectedDeposit - refundedDeposit)
+      )
+        throw new HttpError("CONFLICT");
+      if (
+        payload.kind === "Credit" &&
+        payload.chargePaise >
+          BigInt(invoice.snapshot.totalPaise ?? 0) - collectedCharge + refundedCharge
+      )
+        throw new HttpError("CONFLICT");
+      const n = await nextNumber(
+        db,
+        payload.kind === "Refund" ? "refund" : payload.kind === "Credit" ? "credit" : "receipt",
+        tx,
+      );
+      const [created] = await db.payments.create(
+        [
+          {
+            ...payload,
+            recordedBy: authenticated(res).user._id,
+            number: `${payload.kind.toUpperCase()}-${n}`,
+            businessDate: new Date(),
+          },
+        ],
+        { session: tx },
+      );
+      await db.audit_events.create(
+        [
+          {
+            requestId: res.locals.requestId,
+            actorUserId: authenticated(res).user._id,
+            action: `payment.${payload.kind.toLowerCase()}`,
+            entityType: "payments",
+            entityId: created._id,
+            outcome: "Succeeded",
+          },
+        ],
+        { session: tx },
+      );
+      return created;
+    });
+    sendData(res, row);
+  });
+  router.get("/payments", authenticateCompany, permit("finance.view"), async (req, res) => {
+    const db = (await database()) as any;
+    sendData(
+      res,
+      await db.payments
+        .find({ ...(req.query.invoiceId ? { invoiceId: req.query.invoiceId } : {}) })
+        .sort({ businessDate: -1 })
+        .lean(),
+    );
+  });
   const appliedRate = z.strictObject({
     rateRuleId: idInput,
     from: z.string(),
