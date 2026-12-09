@@ -8,6 +8,7 @@ import {
   principal,
   requireAuthentication,
   requirePermission,
+  requireRole,
 } from "./middleware.ts";
 import {
   canUsePortal,
@@ -19,6 +20,7 @@ import {
 import { assertAuthStorage } from "./storage.ts";
 import { type Portal, type Purpose, type Session, type User } from "./models.ts";
 import { allModels } from "../database/all-models.ts";
+import { offerSnapshotSchema, invoiceIssuerSchema } from "../finance/schemas.ts";
 import {
   day,
   details,
@@ -1129,6 +1131,14 @@ export function createAuthRouter(
         },
         { upsert: true, returnDocument: "after" },
       );
+      await db.audit_events.create({
+        requestId: res.locals.requestId,
+        actorUserId: authenticated(res).user._id,
+        action: "availability.update",
+        entityType: "availability",
+        entityId: row._id,
+        outcome: "Succeeded",
+      });
       sendData(res, row);
     },
   );
@@ -1170,6 +1180,14 @@ export function createAuthRouter(
     });
     if (overlap) throw new HttpError("CONFLICT");
     const [row] = await db.rate_rules.create([{ ...payload, archived: false, revision: 1 }]);
+    await db.audit_events.create({
+      requestId: res.locals.requestId,
+      actorUserId: authenticated(res).user._id,
+      action: "rate_rule.create",
+      entityType: "rate_rules",
+      entityId: row._id,
+      outcome: "Succeeded",
+    });
     sendData(res, row);
   });
   const transition = z.enum([
@@ -1262,6 +1280,14 @@ export function createAuthRouter(
       )
       .lean();
     if (!row) throw new HttpError("NOT_FOUND");
+    await db.audit_events.create({
+      requestId: res.locals.requestId,
+      actorUserId: authenticated(res).user._id,
+      action: "enquiry.update",
+      entityType: "enquiries",
+      entityId: row._id,
+      outcome: "Succeeded",
+    });
     sendData(res, row);
   });
   router.post("/staff/enquiries/:id/transition", authenticateCompany, async (req, res) => {
@@ -1633,23 +1659,28 @@ export function createAuthRouter(
     kind: z.enum(["Invoice", "Pro forma"]),
     documentDate: z.string(),
     dueDate: z.string(),
-    issuer: z.record(z.string(), z.unknown()),
-    snapshot: z.record(z.string(), z.unknown()),
+    issuer: invoiceIssuerSchema,
   });
   router.post("/invoices", authenticateCompany, permit("finance.manage"), async (req, res) => {
     const payload = input(invoicePayload, req.body);
     const db = (await database()) as any;
     const row = await db.connection.transaction(async (tx: any) => {
-      const quote = await db.quotes.findOne({ _id: payload.quoteId }).session(tx).lean();
+      const quote = await db.quotes
+        .findOne({ _id: payload.quoteId, status: "Approved", expiresAt: { $gt: new Date() } })
+        .session(tx)
+        .lean();
       if (
         !quote ||
         (payload.bookingId && !(await db.bookings.exists({ _id: payload.bookingId }).session(tx)))
       )
         throw new HttpError("CONFLICT");
+      if (!quote) throw new HttpError("CONFLICT");
+      const snapshot = input(offerSnapshotSchema, quote.snapshot);
       const [created] = await db.invoices.create(
         [
           {
             ...payload,
+            snapshot,
             status: "Draft",
             revision: 1,
             createdAt: new Date(),
@@ -1842,6 +1873,17 @@ export function createAuthRouter(
         .session(tx)
         .lean();
       if (!invoice) throw new HttpError("CONFLICT");
+      if (payload.referenceKey && payload.method) {
+        const prior = await db.payments
+          .findOne({
+            method: payload.method,
+            kind: payload.kind,
+            referenceKey: payload.referenceKey,
+          })
+          .session(tx)
+          .lean();
+        if (prior) return prior;
+      }
       const totals = await db.payments
         .aggregate([
           { $match: { invoiceId: invoice._id } },
@@ -1969,6 +2011,14 @@ export function createAuthRouter(
       )
       .lean();
     if (!row) throw new HttpError("NOT_FOUND");
+    await db.audit_events.create({
+      requestId: res.locals.requestId,
+      actorUserId: authenticated(res).user._id,
+      action: "task.update",
+      entityType: "tasks",
+      entityId: row._id,
+      outcome: "Succeeded",
+    });
     sendData(res, row);
   });
   router.post("/tasks/:id/complete", authenticateCompany, async (req, res) => {
@@ -1986,6 +2036,14 @@ export function createAuthRouter(
       )
       .lean();
     if (!row) throw new HttpError("FORBIDDEN");
+    await db.audit_events.create({
+      requestId: res.locals.requestId,
+      actorUserId: auth.user._id,
+      action: "task.complete",
+      entityType: "tasks",
+      entityId: row._id,
+      outcome: "Succeeded",
+    });
     sendData(res, row);
   });
   router.post(
@@ -2002,6 +2060,14 @@ export function createAuthRouter(
         )
         .lean();
       if (!row) throw new HttpError("NOT_FOUND");
+      await db.audit_events.create({
+        requestId: res.locals.requestId,
+        actorUserId: authenticated(res).user._id,
+        action: "task.archive",
+        entityType: "tasks",
+        entityId: row._id,
+        outcome: "Succeeded",
+      });
       sendData(res, row);
     },
   );
@@ -2012,7 +2078,15 @@ export function createAuthRouter(
     quoteId: idInput,
     checkIn: z.string(),
     checkOut: z.string(),
-    members: z.array(z.record(z.string(), z.unknown())),
+    members: z
+      .array(
+        z.strictObject({
+          name: z.string().min(1).max(160),
+          email: z.string().email().max(200).optional(),
+          allowancePaise: z.coerce.bigint().nonnegative().optional(),
+        }),
+      )
+      .max(100),
     allowancePaise: z.coerce.bigint().nonnegative(),
     funding: z.string().max(200),
   });
@@ -2020,6 +2094,14 @@ export function createAuthRouter(
     const p = input(cohortInput, req.body);
     if (p.checkIn >= p.checkOut) throw new HttpError("INVALID_BODY");
     const db = (await database()) as any;
+    if (
+      !(await db.quotes.exists({
+        _id: p.quoteId,
+        status: { $in: ["Approved", "Shared"] },
+        expiresAt: { $gt: new Date() },
+      }))
+    )
+      throw new HttpError("CONFLICT");
     const [row] = await db.cohorts.create([
       {
         ...p,
@@ -2030,6 +2112,27 @@ export function createAuthRouter(
         updatedAt: new Date(),
       },
     ]);
+    sendData(res, row);
+  });
+  router.patch("/cohorts/:id", authenticateCompany, permit("cohorts.manage"), async (req, res) => {
+    const p = input(cohortInput.partial(), req.body);
+    const db = (await database()) as any;
+    const row = await db.cohorts
+      .findOneAndUpdate(
+        { _id: req.params.id, approval: "Pending", archived: false },
+        { $set: p, $inc: { revision: 1 } },
+        { returnDocument: "after" },
+      )
+      .lean();
+    if (!row) throw new HttpError("CONFLICT");
+    await db.audit_events.create({
+      requestId: res.locals.requestId,
+      actorUserId: authenticated(res).user._id,
+      action: "cohort.update",
+      entityType: "cohorts",
+      entityId: row._id,
+      outcome: "Succeeded",
+    });
     sendData(res, row);
   });
   router.get("/cohorts", authenticateCompany, permit("cohorts.view"), async (_req, res) => {
@@ -2043,6 +2146,18 @@ export function createAuthRouter(
     async (req, res) => {
       const decision = input(z.enum(["approve", "decline"]), req.params.decision);
       const db = (await database()) as any;
+      if (decision === "approve") {
+        const cohort = await db.cohorts.findById(req.params.id).lean();
+        if (
+          !cohort ||
+          !(await db.quotes.exists({
+            _id: cohort.quoteId,
+            status: "Approved",
+            expiresAt: { $gt: new Date() },
+          }))
+        )
+          throw new HttpError("CONFLICT");
+      }
       const row = await db.cohorts
         .findOneAndUpdate(
           { _id: req.params.id, archived: false },
@@ -2054,6 +2169,15 @@ export function createAuthRouter(
         )
         .lean();
       if (!row) throw new HttpError("NOT_FOUND");
+      if (decision === "approve" || decision === "decline")
+        await db.audit_events.create({
+          requestId: res.locals.requestId,
+          actorUserId: authenticated(res).user._id,
+          action: `cohort.${decision}`,
+          entityType: "cohorts",
+          entityId: row._id,
+          outcome: "Succeeded",
+        });
       sendData(res, row);
     },
   );
@@ -2061,35 +2185,48 @@ export function createAuthRouter(
     const db = (await database()) as any;
     sendData(res, await db.settings.findOne({ key: "operations" }).lean());
   });
-  router.patch("/settings", authenticateCompany, permit("settings.manage"), async (req, res) => {
-    const p = input(
-      z.strictObject({
-        zones: z.array(z.string().max(100)),
-        hours: z.strictObject({ open: z.string(), close: z.string() }),
-        routingPhone: z.string().max(40).optional(),
-        finance: z
-          .strictObject({
-            paymentInstruction: z.string().max(1000).optional(),
-            paymentVerified: z.boolean(),
-          })
-          .optional(),
-      }),
-      req.body,
-    );
-    const db = (await database()) as any;
-    const row = await db.settings
-      .findOneAndUpdate(
-        { key: "operations" },
-        {
-          $set: p,
-          $setOnInsert: { key: "operations", createdAt: new Date(), revision: 1 },
-          $currentDate: { updatedAt: true },
-        },
-        { upsert: true, returnDocument: "after" },
-      )
-      .lean();
-    sendData(res, row);
-  });
+  router.patch(
+    "/settings",
+    authenticateCompany,
+    requireRole(["Super Admin"], (res, auth, fields) => auditDenial(res, auth.user, fields)),
+    async (req, res) => {
+      const p = input(
+        z.strictObject({
+          zones: z.array(z.string().max(100)),
+          hours: z.strictObject({ open: z.string(), close: z.string() }),
+          routingPhone: z.string().max(40).optional(),
+          finance: z
+            .strictObject({
+              paymentInstruction: z.string().max(1000).optional(),
+              paymentVerified: z.boolean(),
+            })
+            .optional(),
+        }),
+        req.body,
+      );
+      const db = (await database()) as any;
+      const row = await db.settings
+        .findOneAndUpdate(
+          { key: "operations" },
+          {
+            $set: p,
+            $setOnInsert: { key: "operations", createdAt: new Date(), revision: 1 },
+            $currentDate: { updatedAt: true },
+          },
+          { upsert: true, returnDocument: "after" },
+        )
+        .lean();
+      await db.audit_events.create({
+        requestId: res.locals.requestId,
+        actorUserId: authenticated(res).user._id,
+        action: "settings.update",
+        entityType: "settings",
+        entityId: row._id,
+        outcome: "Succeeded",
+      });
+      sendData(res, row);
+    },
+  );
   router.get("/reports/summary", authenticateCompany, permit("reports.view"), async (_req, res) => {
     const db = (await database()) as any;
     const [enquiries, bookings, tasks, cohorts] = await Promise.all([
@@ -2103,6 +2240,116 @@ export function createAuthRouter(
       activeBookings: bookings,
       completedTasks: tasks,
       approvedCohorts: cohorts,
+    });
+  });
+  router.get("/reports/:kind", authenticateCompany, permit("reports.view"), async (req, res) => {
+    const q = input(
+      z.object({
+        from: z.string().optional(),
+        to: z.string().optional(),
+        format: z.enum(["json", "csv"]).default("json"),
+      }),
+      req.query,
+    );
+    const db = (await database()) as any;
+    const range =
+      q.from || q.to
+        ? {
+            createdAt: {
+              ...(q.from ? { $gte: new Date(q.from) } : {}),
+              ...(q.to ? { $lt: new Date(q.to) } : {}),
+            },
+          }
+        : {};
+    const kind = String(req.params.kind);
+    const source: Record<string, any> = {
+      enquiries: db.enquiries,
+      inventory: db.availability,
+      occupancy: db.bookings,
+      bookings: db.bookings,
+      finance: db.payments,
+      tasks: db.tasks,
+      cohorts: db.cohorts,
+    };
+    const model = source[kind];
+    if (!model) throw new HttpError("NOT_FOUND");
+    const rows = await model.find(range).lean();
+    const reportFields: Record<string, string[]> = {
+      enquiries: ["createdAt", "kind", "stage", "channel"],
+      inventory: ["day", "unitId", "state", "capacity", "reservedCount"],
+      occupancy: ["checkIn", "checkOut", "unitId", "quantity", "status"],
+      bookings: ["checkIn", "checkOut", "unitId", "quantity", "status"],
+      finance: ["businessDate", "invoiceId", "kind", "chargePaise", "depositPaise"],
+      tasks: ["createdAt", "title", "priority", "status", "dueOn"],
+      cohorts: ["createdAt", "name", "employer", "checkIn", "checkOut", "approval"],
+    };
+    const flattened = rows.map((row: any) =>
+      Object.fromEntries((reportFields[kind] ?? []).map((field) => [field, row[field] ?? null])),
+    );
+    let metrics: Record<string, unknown> = {};
+    if (kind === "enquiries") {
+      const qualified = rows.filter((r: any) =>
+        ["Qualified", "Quote", "Confirmed", "Checked-in", "Checked-out"].includes(r.stage),
+      ).length;
+      metrics = {
+        submitted: rows.length,
+        qualified,
+        conversionRate: rows.length ? qualified / rows.length : 0,
+      };
+    }
+    if (kind === "occupancy") {
+      const confirmed = rows
+        .filter((r: any) => ["Confirmed", "Checked-in"].includes(r.status))
+        .reduce((n: number, r: any) => n + Number(r.quantity ?? 0), 0);
+      metrics = {
+        activeBookings: confirmed,
+        occupiedUnits: new Set(
+          rows
+            .filter((r: any) => ["Confirmed", "Checked-in"].includes(r.status))
+            .map((r: any) => String(r.unitId)),
+        ).size,
+      };
+    }
+    if (kind === "finance") {
+      const collections = rows
+        .filter((r: any) => r.kind === "Collection")
+        .reduce((n: bigint, r: any) => n + BigInt(r.chargePaise ?? 0), 0n);
+      const refunds = rows
+        .filter((r: any) => r.kind === "Refund")
+        .reduce((n: bigint, r: any) => n + BigInt(r.chargePaise ?? 0), 0n);
+      const deposits = rows
+        .filter((r: any) => r.kind === "Collection")
+        .reduce((n: bigint, r: any) => n + BigInt(r.depositPaise ?? 0), 0n);
+      const returned = rows
+        .filter((r: any) => r.kind === "Refund")
+        .reduce((n: bigint, r: any) => n + BigInt(r.depositPaise ?? 0), 0n);
+      metrics = {
+        collectedPaise: collections.toString(),
+        refundedPaise: refunds.toString(),
+        outstandingPaise: (collections - refunds).toString(),
+        heldDepositsPaise: (deposits - returned).toString(),
+      };
+    }
+    if (q.format === "csv") {
+      const keys = reportFields[kind] ?? ["count"];
+      const safe = (value: unknown) => {
+        const text = typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
+        return /^[=+\-@]/.test(text) ? `'${text}` : `"${text.replaceAll('"', '""')}"`;
+      };
+      const csv = [
+        keys.join(","),
+        ...flattened.map((row: any) => keys.map((key) => safe(row[key])).join(",")),
+      ].join("\n");
+      res.type("text/csv").send(csv);
+      return;
+    }
+    sendData(res, {
+      kind,
+      from: q.from ?? null,
+      to: q.to ?? null,
+      rows,
+      count: rows.length,
+      metrics,
     });
   });
   const appliedRate = z.strictObject({
@@ -2122,7 +2369,10 @@ export function createAuthRouter(
     taxBps: z.number().int().min(0).max(10000),
     taxInclusive: z.boolean(),
   });
-  const offerSnapshot = z.strictObject({
+  void appliedRate;
+  void quoteLine;
+  /* legacy inline schema removed in favor of the shared contract
+  const legacyOfferSnapshot = z.strictObject({
     alias: z.string().max(200),
     propertyPublicId: z.string().max(120),
     propertyName: z.string().max(200),
@@ -2146,7 +2396,8 @@ export function createAuthRouter(
     extensionTerms: z.string().max(2000).optional(),
     paymentInstruction: z.string().max(2000).optional(),
     customReason: z.string().max(1000).optional(),
-  });
+  }); */
+  const offerSnapshot = offerSnapshotSchema;
   router.patch("/quotes/:id", authenticateCompany, permit("quotes.create"), async (req, res) => {
     const payload = input(
       z.strictObject({ snapshot: offerSnapshot, expiresAt: z.coerce.date().optional() }),
