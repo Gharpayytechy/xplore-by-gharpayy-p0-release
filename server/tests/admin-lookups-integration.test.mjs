@@ -125,8 +125,7 @@ test(
         const created = await A.post("/staff/users", {
           email,
           displayName: `Synthetic ${role}`,
-          mobile:
-            role === "Manager" ? "9000000003" : role === "Operator" ? "9000000004" : "9000000005",
+          mobile: email.startsWith("staff2") ? "9000000004" : "9000000003",
           role,
           password: initial,
           confirmPassword: initial,
@@ -134,9 +133,8 @@ test(
         return Object.assign(as(await login(email, initial)), { id: created.user.id });
       }
 
-      const manager = await staff("Manager", "manager@example.test");
-      const operator = await staff("Operator", "operator@example.test");
-      const reviewer = await staff("Reviewer", "reviewer@example.test");
+      const S = await staff("Staff", "staff@example.test");
+      const S2 = await staff("Staff", "staff2@example.test");
       const anon = as(undefined);
 
       // 1. Public property scope.
@@ -181,10 +179,20 @@ test(
       const staffAll = await A.get("/staff/properties?search=home");
       assert.equal(staffAll.properties.length, 25);
       assert.equal(staffAll.hasMore, true);
-      const drafts = await reviewer.get("/staff/properties?state=Draft");
+      const drafts = await S.get("/staff/properties?state=Draft");
       assert.deepEqual(
         drafts.properties.map((p) => p._id),
         [draft._id],
+      );
+      // Staff create, edit and review properties; publishing and archiving are Super Admin only.
+      await S.post(`/properties/${review._id}/publish`, {}, 403);
+      await S.post(`/properties/${draft._id}/archive`, {}, 403);
+      await S.post(`/units/${draft._id}/archive`, {}, 403);
+      await S.post("/properties", {}, 400); // allowed to create (body invalid here)
+      assert.equal(
+        (await A.get(`/staff/properties?ids=${review._id}`)).properties[0].state,
+        "Review",
+        "refused publish changed nothing",
       );
       const resolved = await A.get(`/staff/properties?ids=${draft._id},${published[20]._id}`);
       assert.equal(resolved.properties.length, 2);
@@ -221,8 +229,8 @@ test(
         (await A.get(`/ownerships/owner-candidates?ids=${other.id}`)).owners[0].id,
         other.id,
       );
-      await operator.get("/ownerships/owner-candidates", 403);
-      await reviewer.get("/ownerships/owner-candidates", 403);
+      // Staff handle ownership onboarding and linking; granting and revoking access is not theirs.
+      assert.ok((await S.get("/ownerships/owner-candidates")).owners.length >= 2);
 
       const ownership = await A.post("/ownerships", {
         propertyId: published[0]._id,
@@ -236,20 +244,39 @@ test(
         terms: true,
       });
       await A.post(`/ownerships/${id}/grant`, {}, 400); // no owner linked yet
-      await operator.post(`/ownerships/${id}/link`, { ownerUserId: owner.id }, 403);
-      await reviewer.post(`/ownerships/${id}/link`, { ownerUserId: owner.id }, 403);
-      await A.post(`/ownerships/${id}/link`, { ownerUserId: manager.id }, 400); // not an owner
+      await A.post(`/ownerships/${id}/link`, { ownerUserId: S.id }, 400); // not an owner
       await A.post(`/ownerships/${id}/link`, { ownerUserId: inactive.id }, 400);
       await A.post(`/ownerships/${id}/link`, { ownerUserId: owner.id, extra: 1 }, 400);
       await A.post(`/ownerships/000000000000000000000000/link`, { ownerUserId: owner.id }, 404);
       const linked = await A.post(`/ownerships/${id}/link`, { ownerUserId: owner.id });
       assert.equal(linked.ownerUserId, owner.id);
-      const relinked = await manager.post(`/ownerships/${id}/link`, { ownerUserId: other.id });
+      const relinked = await S2.post(`/ownerships/${id}/link`, { ownerUserId: other.id });
       assert.equal(relinked.ownerUserId, other.id);
+      await S.post(`/ownerships/${id}/grant`, {}, 403);
+      // Ownership edits are audited in the same transaction.
+      const edited = await S.patch(`/ownerships/${id}`, { onboardingContact: "Front desk" });
+      assert.ok(edited.revision > relinked.revision);
+      assert.equal(
+        (
+          await connection.db
+            .collection("property_ownerships")
+            .findOne({ _id: new mongoose.Types.ObjectId(id) })
+        ).onboardingContact,
+        "Front desk",
+      );
+      await S.patch("/ownerships/not-an-id", { onboardingContact: "x" }, 404);
+      assert.equal(
+        await connection.db.collection("audit_events").countDocuments({
+          action: "ownership.update",
+          entityId: new mongoose.Types.ObjectId(id),
+        }),
+        1,
+      );
       const granted = await A.post(`/ownerships/${id}/grant`, {});
       assert.equal(granted.accessStatus, "Active");
       await A.post(`/ownerships/${id}/link`, { ownerUserId: owner.id }, 409);
       await A.post(`/ownerships/${id}/unlink`, {}, 409);
+      await S.post(`/ownerships/${id}/revoke`, {}, 403);
       await A.post(`/ownerships/${id}/revoke`, {});
       const unlinked = await A.post(`/ownerships/${id}/unlink`, {});
       assert.equal(unlinked.ownerUserId, undefined);
@@ -276,8 +303,9 @@ test(
           channel: "Staff",
           alias: `Riverside guest ${String(i).padStart(2, "0")}`,
           stage: i < 28 ? "New" : "Lost",
-          ...(i < 3 && { assigneeId: new mongoose.Types.ObjectId(operator.id) }),
+          ...(i < 3 && { assigneeId: new mongoose.Types.ObjectId(S.id) }),
           ...(i === 4 && { campaign: "Concierge" }),
+          ...(i === 6 && { contact: { name: "Asha Mehta", phoneE164: "+919812345678" } }),
           consent: { state: "Recorded" },
           archived: false,
           revision: 1,
@@ -288,11 +316,29 @@ test(
       delete docs[30].assigneeId;
       docs.push({ ...docs[1], alias: "Riverside archived", archived: true });
       await connection.db.collection("enquiries").insertMany(docs);
-      // Sensitive alias is neither returned nor searchable.
-      assert.equal((await A.get("/staff/enquiries?search=riverside")).enquiries.length, 0);
+      // D3: Super Admin and Staff see and search guest names and numbers; the dedupe key and
+      // digests stay hidden. Live records only: the archived alias is excluded.
+      const river = await A.get("/staff/enquiries?search=riverside");
+      assert.equal(
+        river.enquiries.length +
+          (await A.get("/staff/enquiries?search=riverside&page=2")).enquiries.length,
+        30,
+      );
+      for (const actor of [A, S, S2]) {
+        const [asha] = (await actor.get("/staff/enquiries?search=asha")).enquiries;
+        assert.equal(asha.contact.name, "Asha Mehta");
+        assert.equal(asha.contact.phoneE164, "+919812345678");
+        assert.equal(asha.alias, "Riverside guest 06");
+        assert.equal(asha.dedupeKey, undefined);
+        assert.equal(asha.intakeKeyDigest, undefined);
+        assert.equal((await actor.get("/staff/enquiries?search=9812345678")).enquiries.length, 1);
+        const one = await actor.get(`/staff/enquiries/${asha._id}`);
+        assert.equal(one.contact.name, "Asha Mehta");
+        assert.equal(one.dedupeKey, undefined);
+      }
       const s1 = await A.get("/staff/enquiries?search=corporate");
       assert.equal(s1.enquiries.length, 16);
-      assert.ok(s1.enquiries.every((e) => e.kind === "Corporate" && e.alias === undefined));
+      assert.ok(s1.enquiries.every((e) => e.kind === "Corporate" && e.alias));
       const all1 = await A.get("/staff/enquiries?search=staff");
       const all2 = await A.get("/staff/enquiries?search=staff&page=2");
       assert.equal(all1.enquiries.length, 25);
@@ -311,16 +357,29 @@ test(
         15,
       );
       assert.equal((await A.get("/staff/enquiries?search=st(")).enquiries.length, 0, "escaped");
-      const scoped = await operator.get("/staff/enquiries?search=staff");
-      assert.equal(scoped.enquiries.length, 3, "operator only sees assigned records");
-      const forced = await operator.get(`/staff/enquiries?search=staff&assigneeId=${manager.id}`);
-      assert.equal(forced.enquiries.length, 3, "operator scope overrides assignee filter");
-      assert.equal((await operator.get(`/staff/enquiries?search=${byId}`)).enquiries.length, 0);
-      const redacted = await reviewer.get("/staff/enquiries?search=staff");
-      assert.equal(redacted.enquiries.length, 25);
-      assert.ok(
-        redacted.enquiries.every((e) => e.contact === undefined && e.preferences === undefined),
+      // D2: every Staff account sees and manages all enquiries, not only assigned ones.
+      const everyone = await S2.get("/staff/enquiries?search=staff");
+      assert.equal(everyone.enquiries.length, 25);
+      assert.equal(everyone.hasMore, true);
+      const mine = await S2.get(`/staff/enquiries?search=staff&assigneeId=${S.id}`);
+      assert.equal(mine.enquiries.length, 3, "assignee filter works for Staff");
+      assert.equal((await S2.get(`/staff/enquiries?search=${byId}`)).enquiries[0]._id, byId);
+      const reassigned = await S2.patch(`/staff/enquiries/${byId}`, { assigneeId: S2.id });
+      assert.equal(reassigned.assigneeId, S2.id);
+      await S2.patch(`/staff/enquiries/${byId}`, { assigneeId: owner.id }, 400); // not company
+      await S2.patch(`/staff/enquiries/${byId}`, { assigneeId: "0".repeat(24) }, 400);
+      // Assignee directory: names only, searchable and resolvable by id, for Staff too.
+      const dir = await S.get("/staff/directory?search=synthetic staff");
+      assert.deepEqual(dir.people.map((p) => p.id).sort(), [S.id, S2.id].sort());
+      assert.ok(dir.people.every((p) => Object.keys(p).sort().join() === "active,displayName,id"));
+      const byIds = await S.get(`/staff/directory?ids=${S2.id},${owner.id}`);
+      assert.deepEqual(
+        byIds.people.map((p) => p.id),
+        [S2.id],
+        "owners are not listed",
       );
+      await S.get("/staff/directory?ids=bad", 400);
+      await anon.get("/staff/directory", 401);
       await A.get(`/staff/enquiries?search=${"x".repeat(81)}`, 400);
       // An empty alias is refused instead of erasing the stored value.
       await A.patch(`/staff/enquiries/${byId}`, { alias: " " }, 400);

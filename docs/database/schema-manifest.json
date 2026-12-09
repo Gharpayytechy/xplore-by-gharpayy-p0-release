@@ -14,9 +14,7 @@
     "Customer",
     "Property Owner",
     "Super Admin",
-    "Operator",
-    "Manager",
-    "Reviewer"
+    "Staff"
   ],
   "portals": {
     "External": {
@@ -33,9 +31,7 @@
     "Company": {
       "roles": [
         "Super Admin",
-        "Operator",
-        "Manager",
-        "Reviewer"
+        "Staff"
       ],
       "ui": "separate company login UI",
       "collections": [
@@ -46,14 +42,11 @@
   },
   "superAdminManagedRoles": [
     "Property Owner",
-    "Operator",
-    "Manager",
-    "Reviewer"
+    "Staff"
   ],
   "superAdminAccountActions": [
     "create",
     "assignRole",
-    "issueTemporaryPassword",
     "resetPassword",
     "activate",
     "deactivate"
@@ -69,7 +62,7 @@
   "pendingDecisions": {
     "identity": "Approve login identifier and verification, one-role account policy, cross-portal identity and initial Super Admin bootstrap.",
     "registration": "Approve Customer registration, recovery, profile persistence, historical enquiry linking and private customer access.",
-    "permissions": "Approve the complete six-role permission matrix, staff scopes, grant authority and financial separation of duties.",
+    "permissions": "Four-role matrix approved and implemented (D1-D6). Revisit maker-checker if financial separation of duties is required later.",
     "credentials": "Approve temporary-password delivery, expiry, reset and restricted first-login flow, session deadlines, MFA and CSRF deployment policy.",
     "portals": "Approve route locations, origin/cookie topology and access controls for the two required portal UIs.",
     "ownership": "Approve co-owners, grant/revoke authority, readiness prerequisites and what owners may see or edit.",
@@ -539,9 +532,7 @@
             "Customer",
             "Property Owner",
             "Super Admin",
-            "Operator",
-            "Manager",
-            "Reviewer"
+            "Staff"
           ]
         },
         "status": {

@@ -57,6 +57,11 @@ const stages = [
 
 const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 const day = (value: unknown) => text(value).slice(0, 10);
+/** Guest name and number: visible to Super Admin and Staff only (the API sends them to no one else). */
+const guestName = (row: Row) =>
+  text(row["alias"]) || text((row["contact"] as Record<string, unknown> | undefined)?.["name"]);
+const guestPhone = (row: Row) =>
+  text((row["contact"] as Record<string, unknown> | undefined)?.["phoneE164"]);
 
 /** Loads one live collection and exposes a guarded mutate helper with page feedback. */
 function useCollection(kind: Kind, query = "") {
@@ -134,7 +139,7 @@ function EnquiriesPage() {
   if (term) params.set("search", term);
   const c = useCollection("enquiries", params.toString());
   const properties = useProperties(c.rows.map((r) => r["propertyId"]));
-  const staff = useStaffNames(can("accounts.list"));
+  const staff = useStaffNames(c.rows.map((r) => r["assigneeId"]));
   const [me, setMe] = useState<{ id: string; displayName: string } | null>(null);
   const [form, setForm] = useState<EnquiryForm | null>(null);
   const [formError, setFormError] = useState("");
@@ -144,12 +149,12 @@ function EnquiriesPage() {
       .then((s) => setMe(s.user))
       .catch(() => undefined);
   }, []);
-  const assignees = [
-    ...(me ? [{ id: me.id, displayName: `${me.displayName} (me)` }] : []),
-    ...staff.filter((s) => s.id !== me?.id),
-  ];
   const assigneeName = (id: unknown) =>
-    assignees.find((a) => a.id === text(id))?.displayName ?? (id ? "Assigned" : "Unassigned");
+    !id
+      ? "Unassigned"
+      : me && text(id) === me.id
+        ? `${me.displayName} (me)`
+        : (staff[text(id)] ?? "Assigned");
   const rows = c.rows;
 
   const save = async () => {
@@ -158,7 +163,7 @@ function EnquiriesPage() {
       `/staff/enquiries/${form.id}`,
       "PATCH",
       {
-        // The stored alias is never sent to staff; only a newly typed one replaces it.
+        // Alias is required on the record, so a cleared field keeps the stored value.
         ...(form.alias.trim() && { alias: form.alias.trim() }),
         assigneeId: form.assigneeId || null,
         propertyId: form.propertyId || null,
@@ -173,7 +178,7 @@ function EnquiriesPage() {
   return (
     <LivePage
       title="Enquiries"
-      description="Live enquiry pipeline. Operators see the enquiries assigned to them."
+      description="Live enquiry pipeline. Super Admin and Staff see and manage every enquiry."
       actions={
         <Button variant="outline" onClick={() => void c.load()}>
           <RefreshCw /> Refresh
@@ -184,7 +189,7 @@ function EnquiriesPage() {
         <SearchBox
           value={search}
           onChange={setSearch}
-          placeholder="Search kind, channel, campaign, stage or ID"
+          placeholder="Search guest, phone, kind, channel, campaign, stage or ID"
         />
         <label>
           Stage
@@ -218,8 +223,14 @@ function EnquiriesPage() {
             <tr key={row._id}>
               <td>
                 <Cell
-                  primary={text(row["kind"]) || "Enquiry"}
-                  secondary={[text(row["channel"]), text(row["campaign"]), `#${row._id.slice(-6)}`]
+                  primary={guestName(row) || text(row["kind"]) || "Enquiry"}
+                  secondary={[
+                    guestName(row) && text(row["kind"]),
+                    guestPhone(row),
+                    text(row["channel"]),
+                    text(row["campaign"]),
+                    `#${row._id.slice(-6)}`,
+                  ]
                     .filter(Boolean)
                     .join(" · ")}
                 />
@@ -240,7 +251,7 @@ function EnquiriesPage() {
                         setFormError("");
                         setForm({
                           id: row._id,
-                          alias: "",
+                          alias: text(row["alias"]),
                           assigneeId: text(row["assigneeId"]),
                           propertyId: text(row["propertyId"]),
                           reason: "",
@@ -288,7 +299,7 @@ function EnquiriesPage() {
       >
         {form && (
           <FormGrid>
-            <Field label="New alias (optional)" hint="Leave blank to keep the stored alias.">
+            <Field label="Guest alias" hint="Leave blank to keep the stored alias.">
               <Input
                 value={form.alias}
                 maxLength={120}
@@ -296,34 +307,17 @@ function EnquiriesPage() {
               />
             </Field>
             <Field label="Assignee">
-              {can("accounts.list") ? (
-                <SearchSelect
-                  value={form.assigneeId}
-                  onChange={(assigneeId) => setForm({ ...form, assigneeId })}
-                  load={staffLoader}
-                  selectedLabel={form.assigneeId ? assigneeName(form.assigneeId) : ""}
-                  placeholder="Unassigned"
-                  clearLabel="Unassigned"
-                  searchPlaceholder="Search staff name or email"
-                  emptyText="No active staff match."
-                  label="Assignee"
-                />
-              ) : (
-                <Choice
-                  value={form.assigneeId}
-                  onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}
-                >
-                  <option value="">Unassigned</option>
-                  {assignees.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.displayName}
-                    </option>
-                  ))}
-                  {form.assigneeId && !assignees.some((a) => a.id === form.assigneeId) && (
-                    <option value={form.assigneeId}>Current assignee</option>
-                  )}
-                </Choice>
-              )}
+              <SearchSelect
+                value={form.assigneeId}
+                onChange={(assigneeId) => setForm({ ...form, assigneeId })}
+                load={staffLoader}
+                selectedLabel={form.assigneeId ? assigneeName(form.assigneeId) : ""}
+                placeholder="Unassigned"
+                clearLabel="Unassigned"
+                searchPlaceholder="Search Super Admin or Staff by name"
+                emptyText="No active staff match."
+                label="Assignee"
+              />
             </Field>
             <Field label="Property" wide>
               <PropertySelect

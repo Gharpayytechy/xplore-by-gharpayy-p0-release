@@ -30,7 +30,7 @@ const nightsOf = (from, to) => {
 };
 
 test(
-  "sign-in role claims are verified for all six roles without leaking account details",
+  "sign-in role claims are verified for all four roles without leaking account details",
   { skip: process.env.XPLORE_AUTH_INTEGRATION !== "1", timeout: 180_000 },
   async (t) => {
     const uri = "mongodb://127.0.0.1:27018/?replicaSet=xplore-dev";
@@ -130,37 +130,12 @@ test(
           call(p, s, { method: "PATCH", body, cookie }).then((r) => r.data),
       });
       const A = as(admin);
-      async function staff(role, email) {
-        const created = await A.post("/staff/users", {
-          email,
-          displayName: `Synthetic ${role}`,
-          mobile:
-            role === "Manager" ? "9000000003" : role === "Operator" ? "9000000004" : "9000000005",
-          role,
-        });
-        const temporary = await login(email, created.temporaryPassword);
-        const permanent = secret();
-        const changed = await call("/auth/company/password", 200, {
-          method: "POST",
-          cookie: temporary,
-          body: { password: permanent, confirmPassword: permanent },
-        });
-        return Object.assign(as(changed.cookie), { id: created.user.id });
-      }
-
-      const roles = [
-        "Customer",
-        "Property Owner",
-        "Super Admin",
-        "Operator",
-        "Manager",
-        "Reviewer",
-      ];
+      const roles = ["Customer", "Property Owner", "Super Admin", "Staff"];
       const portalOf = (role) =>
         role === "Customer" || role === "Property Owner" ? "external" : "company";
       const accounts = { "Super Admin": { email: adminEmail, password: adminPassword } };
 
-      // Customer registers itself; the four managed roles are created by the Super Admin with an
+      // Customer registers itself; Property Owner and Staff are created by the Super Admin with an
       // administrator-set permanent password.
       const customerPassword = secret();
       await call("/auth/register", 200, {
@@ -175,7 +150,7 @@ test(
       });
       accounts.Customer = { email: "customer@example.test", password: customerPassword };
       let n = 21;
-      for (const role of ["Property Owner", "Operator", "Manager", "Reviewer"]) {
+      for (const role of ["Property Owner", "Staff"]) {
         await fresh();
         const email = role.toLowerCase().replaceAll(" ", ".") + "@example.test";
         const password = secret();
@@ -189,7 +164,7 @@ test(
         });
         assert.equal(created.temporaryPassword, undefined);
         const portal = portalOf(role);
-        await signIn(portal, email, password, role === "Operator" ? "Manager" : "Operator", 401);
+        await signIn(portal, email, password, role === "Staff" ? "Super Admin" : "Staff", 401);
         await signIn(portal === "company" ? "external" : "company", email, password, role, 401);
         const first = await signIn(portal, email, password, role);
         assert.equal(first.data.mustChangePassword, false, "no first-login change");
@@ -238,10 +213,12 @@ test(
         ]);
         // A claim is mandatory.
         await call(`/auth/${portal}/login`, 400, { method: "POST", body: { email, password } });
-        await call(`/auth/${portal}/login`, 400, {
-          method: "POST",
-          body: { email, password, role: "Admin" },
-        });
+        // Retired and unknown role claims are not valid input.
+        for (const retired of ["Admin", "Operator", "Manager", "Reviewer"])
+          await call(`/auth/${portal}/login`, 400, {
+            method: "POST",
+            body: { email, password, role: retired },
+          });
         // Logging out ends the session.
         await call(`/auth/${portal}/logout`, 204, { method: "POST", cookie: ok.cookie });
         await call(`/auth/${portal}/session`, 401, { cookie: ok.cookie });
@@ -250,7 +227,7 @@ test(
       await fresh();
       const unknown = await raw("/auth/company/login", {
         method: "POST",
-        body: { email: "nobody@example.test", password: "x".repeat(16), role: "Operator" },
+        body: { email: "nobody@example.test", password: "x".repeat(16), role: "Staff" },
       });
       const unknownBody = (await unknown.text()).replace(/"requestId":"[^"]*"/, "");
       for (const [status, text, cookie] of failures) {
@@ -258,7 +235,7 @@ test(
         assert.equal(cookie, null);
         assert.equal(text.replace(/"requestId":"[^"]*"/, ""), unknownBody);
       }
-      assert.equal(failures.length, roles.length * 11);
+      assert.equal(failures.length, roles.length * ((roles.length - 1) * 2 + 1));
 
       // Permissions come from the stored role, never the claim: an owner session holds none and
       // cannot reach staff APIs; staff cookies cannot read the owner workspace API.
@@ -286,21 +263,20 @@ test(
         "Customer",
       );
       await call("/owner/properties", 403, { cookie: customer.cookie });
-      const operator = await signIn(
+      const staffSession = await signIn(
         "company",
-        accounts.Operator.email,
-        accounts.Operator.password,
-        "Operator",
+        accounts.Staff.email,
+        accounts.Staff.password,
+        "Staff",
       );
-      await call("/owner/properties", 401, { cookie: operator.cookie });
-      await call("/staff/users", 403, { cookie: operator.cookie });
+      await call("/owner/properties", 401, { cookie: staffSession.cookie });
+      await call("/staff/users", 403, { cookie: staffSession.cookie });
 
       // Deactivation revokes live sessions and blocks sign-in with the right claim.
-      const target = (await call("/staff/users?search=operator", 200, { cookie: admin })).data
-        .users[0];
+      const target = (await call("/staff/users?role=Staff", 200, { cookie: admin })).data.users[0];
       await call(`/staff/users/${target.id}/deactivate`, 200, { method: "POST", cookie: admin });
-      await call("/auth/company/session", 401, { cookie: operator.cookie });
-      await signIn("company", accounts.Operator.email, accounts.Operator.password, "Operator", 401);
+      await call("/auth/company/session", 401, { cookie: staffSession.cookie });
+      await signIn("company", accounts.Staff.email, accounts.Staff.password, "Staff", 401);
     } finally {
       await Promise.all(servers.map((s) => new Promise((resolve) => s.close(resolve))));
       await connection.destroy();

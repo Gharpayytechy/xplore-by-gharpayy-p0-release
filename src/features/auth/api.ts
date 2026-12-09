@@ -5,8 +5,9 @@ export function fields(event: FormEvent<HTMLFormElement>) {
 }
 
 export type Portal = "external" | "company";
-export type ManagedRole = "Property Owner" | "Operator" | "Manager" | "Reviewer";
-export const managedRoles: ManagedRole[] = ["Property Owner", "Operator", "Manager", "Reviewer"];
+/** Accounts the Super Admin creates and manages. */
+export type ManagedRole = "Property Owner" | "Staff";
+export const managedRoles: ManagedRole[] = ["Staff", "Property Owner"];
 
 export interface User {
   id: string;
@@ -20,13 +21,7 @@ export interface User {
 }
 
 /** Roles offered by Company Sign In. The choice is only a claim the server checks. */
-export const companySignInRoles: User["role"][] = [
-  "Super Admin",
-  "Property Owner",
-  "Manager",
-  "Operator",
-  "Reviewer",
-];
+export const companySignInRoles: User["role"][] = ["Super Admin", "Staff", "Property Owner"];
 /** Property Owners keep their External-portal sessions; only the sign-in page moved. */
 export const portalForRole = (role: User["role"]): Portal =>
   role === "Customer" || role === "Property Owner" ? "external" : "company";

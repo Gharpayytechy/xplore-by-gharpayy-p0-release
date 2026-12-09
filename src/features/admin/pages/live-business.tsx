@@ -163,7 +163,6 @@ interface TaskForm {
 function TasksPage() {
   const can = usePermissions();
   const [rows, setRows] = useState<Row[]>([]);
-  const staff = useStaffNames(can("accounts.list"));
   const [me, setMe] = useState<{ id: string; displayName: string } | null>(null);
   const [form, setForm] = useState<TaskForm | null>(null);
   const [error, setError] = useState("");
@@ -190,10 +189,10 @@ function TasksPage() {
     [...rows.map((r) => r["enquiryId"]), ...(form?.enquiryId ? [form.enquiryId] : [])],
     can("enquiries.view"),
   );
-  const assignees = [
-    ...(me ? [{ id: me.id, displayName: `${me.displayName} (me)` }] : []),
-    ...staff.filter((s) => s.id !== me?.id),
-  ];
+  const staff = useStaffNames([
+    ...rows.map((r) => r["assigneeId"]),
+    ...(form?.assigneeId ? [form.assigneeId] : []),
+  ]);
   const save = async () => {
     if (!form || busy) return;
     if (!form.title.trim()) return setError("Enter a task title.");
@@ -240,7 +239,11 @@ function TasksPage() {
     })
   );
   const nameOf = (id: unknown) =>
-    assignees.find((a) => a.id === text(id))?.displayName ?? (id ? "Staff member" : "—");
+    !id
+      ? "—"
+      : me && text(id) === me.id
+        ? `${me.displayName} (me)`
+        : (staff[text(id)] ?? "Staff member");
   const enquiryOf = (id: unknown) => (id ? enquiryNames[text(id)] || "Linked enquiry" : "—");
   return (
     <Shell
@@ -351,30 +354,16 @@ function TasksPage() {
               />
             </Field>
             <Field label="Assignee">
-              {can("accounts.list") ? (
-                <SearchSelect
-                  value={form.assigneeId}
-                  onChange={(assigneeId) => setForm({ ...form, assigneeId })}
-                  load={staffLoader}
-                  selectedLabel={form.assigneeId ? nameOf(form.assigneeId) : ""}
-                  placeholder="Select assignee"
-                  searchPlaceholder="Search staff name or email"
-                  emptyText="No active staff match."
-                  label="Assignee"
-                />
-              ) : (
-                <Choice
-                  value={form.assigneeId}
-                  onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}
-                >
-                  <option value="">Select assignee</option>
-                  {assignees.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.displayName}
-                    </option>
-                  ))}
-                </Choice>
-              )}
+              <SearchSelect
+                value={form.assigneeId}
+                onChange={(assigneeId) => setForm({ ...form, assigneeId })}
+                load={staffLoader}
+                selectedLabel={form.assigneeId ? nameOf(form.assigneeId) : ""}
+                placeholder="Select assignee"
+                searchPlaceholder="Search Super Admin or Staff by name"
+                emptyText="No active staff match."
+                label="Assignee"
+              />
             </Field>
             <Field label="Due on">
               <Input
@@ -585,16 +574,20 @@ function CohortsPage() {
                       >
                         Edit
                       </Button>
-                      <Button size="sm" onClick={() => void decide(row._id, "approve")}>
-                        Approve
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => void decide(row._id, "decline")}
-                      >
-                        Decline
-                      </Button>
+                      {can("cohorts.approve") && (
+                        <>
+                          <Button size="sm" onClick={() => void decide(row._id, "approve")}>
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void decide(row._id, "decline")}
+                          >
+                            Decline
+                          </Button>
+                        </>
+                      )}
                     </>
                   )}
                 </Actions>

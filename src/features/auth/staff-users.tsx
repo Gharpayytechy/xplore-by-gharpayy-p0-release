@@ -141,7 +141,7 @@ export function StaffUsers() {
       displayName: "",
       email: "",
       mobile: "",
-      role: "Operator",
+      role: "Staff",
       password: "",
       confirmPassword: "",
     })
@@ -266,7 +266,7 @@ export function StaffUsers() {
                           mobile: user.mobile ?? "",
                           role: (managedRoles as string[]).includes(user.role)
                             ? (user.role as ManagedRole)
-                            : "Operator",
+                            : "Staff",
                           password: "",
                           confirmPassword: "",
                         });

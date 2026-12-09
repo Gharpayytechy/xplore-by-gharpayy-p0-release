@@ -375,7 +375,7 @@ export function LiveQuotesPage() {
                       Edit
                     </Button>
                   )}
-                  {status === "Draft" && can("quotes.manage") && (
+                  {status === "Draft" && can("quotes.approve") && (
                     <Button
                       size="sm"
                       disabled={busy}
@@ -384,7 +384,7 @@ export function LiveQuotesPage() {
                       Approve
                     </Button>
                   )}
-                  {status === "Approved" && can("quotes.manage") && (
+                  {status === "Approved" && can("quotes.share") && (
                     <Button
                       size="sm"
                       variant="outline"
@@ -602,7 +602,7 @@ export function LiveQuotesPage() {
                 >
                   <option>Nightly</option>
                   <option>Package</option>
-                  {can("quotes.manage") && <option>Custom</option>}
+                  {can("quotes.approve") && <option>Custom</option>}
                 </Choice>
               </Field>
               <div className="ops-field-action">

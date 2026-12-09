@@ -244,14 +244,13 @@ export const emptyWorkspace = (): Workspace => ({
   cohorts: [],
   settings: {
     zones: ["East", "Central", "North"],
-    team: ["Operator A", "Operator B"],
+    team: ["Staff A", "Staff B"],
     open: "09:00",
     close: "18:00",
     routing: "918307396042",
     roles: {
-      Operator: ["Read", "Capture enquiry", "Manage tasks"],
-      Manager: ["Read", "Edit inventory", "Approve quote", "Confirm booking"],
-      Reviewer: ["Read", "Review provenance"],
+      Staff: ["Read", "Capture enquiry", "Edit inventory", "Manage tasks", "Confirm booking"],
+      "Super Admin": ["Read", "Approve quote", "Publish property", "Manage accounts"],
     },
   },
   audit: [],

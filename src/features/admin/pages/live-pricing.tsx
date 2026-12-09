@@ -265,7 +265,7 @@ export function LivePricingPage() {
                     <Badge>{rateStatus(row)}</Badge>
                   </td>
                   <Actions>
-                    {!approved && !archived && can("rate_rules.manage") && (
+                    {!approved && !archived && can("rate_rules.approve") && (
                       <Button size="sm" disabled={busy} onClick={() => void approve(row._id)}>
                         Approve
                       </Button>

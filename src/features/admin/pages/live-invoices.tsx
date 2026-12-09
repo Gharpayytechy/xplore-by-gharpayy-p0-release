@@ -69,7 +69,13 @@ const blankPayment = (invoiceId = "", kind: PaymentKind = "Collection"): Payment
 
 export function LiveInvoicesPage() {
   const can = usePermissions();
-  const manage = can("finance.manage");
+  // Staff draft documents and record collections; issuing, voiding, refunds and credits are
+  // Super Admin only. The server enforces the same split.
+  const draft = can("finance.draft");
+  const collect = can("finance.collect");
+  const issue = can("finance.issue");
+  const adjust = can("finance.adjust");
+  const manage = draft || collect;
   const [rows, setRows] = useState<Row[]>([]);
   const [quotes, setQuotes] = useState<Row[]>([]);
   const [bookings, setBookings] = useState<Row[]>([]);
@@ -296,12 +302,16 @@ export function LiveInvoicesPage() {
       actions={
         manage && (
           <>
-            <Button variant="outline" onClick={() => (setError(""), void openPayment())}>
-              Record ledger entry
-            </Button>
-            <Button onClick={() => (setError(""), void startCreate())}>
-              <Plus /> Create document
-            </Button>
+            {collect && (
+              <Button variant="outline" onClick={() => (setError(""), void openPayment())}>
+                Record ledger entry
+              </Button>
+            )}
+            {draft && (
+              <Button onClick={() => (setError(""), void startCreate())}>
+                <Plus /> Create document
+              </Button>
+            )}
           </>
         )
       }
@@ -342,15 +352,17 @@ export function LiveInvoicesPage() {
                   <Button size="sm" variant="outline" onClick={() => void openDetail(row._id)}>
                     Details
                   </Button>
-                  {manage && status === "Draft" && (
+                  {draft && status === "Draft" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => (setError(""), void startEdit(row._id))}
+                    >
+                      Edit
+                    </Button>
+                  )}
+                  {issue && status === "Draft" && (
                     <>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => (setError(""), void startEdit(row._id))}
-                      >
-                        Edit
-                      </Button>
                       <Button
                         size="sm"
                         disabled={busy}
@@ -362,12 +374,12 @@ export function LiveInvoicesPage() {
                       </Button>
                     </>
                   )}
-                  {manage && status === "Issued" && text(row["kind"]) === "Invoice" && (
+                  {collect && status === "Issued" && text(row["kind"]) === "Invoice" && (
                     <Button size="sm" onClick={() => (setError(""), void openPayment(row._id))}>
                       Record entry
                     </Button>
                   )}
-                  {manage && status === "Issued" && (
+                  {issue && status === "Issued" && (
                     <Button
                       size="sm"
                       variant="ghost"
@@ -600,8 +612,8 @@ export function LiveInvoicesPage() {
                   }
                 >
                   <option>Collection</option>
-                  <option>Refund</option>
-                  <option>Credit</option>
+                  {adjust && <option>Refund</option>}
+                  {adjust && <option>Credit</option>}
                 </Choice>
               </Field>
             </FormGrid>

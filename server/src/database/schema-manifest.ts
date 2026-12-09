@@ -24,7 +24,7 @@ export const collectionName = z.enum(collectionNames);
 export type CollectionName = z.infer<typeof collectionName>;
 
 const externalRoles = ["Customer", "Property Owner"] as const;
-const companyRoles = ["Super Admin", "Operator", "Manager", "Reviewer"] as const;
+const companyRoles = ["Super Admin", "Staff"] as const;
 const text = z.string().min(1);
 const equality = z.union([z.string(), z.number(), z.boolean()]);
 const field = z.strictObject({
@@ -105,8 +105,6 @@ const manifestSchema = z.strictObject({
     z.literal(externalRoles[1]),
     z.literal(companyRoles[0]),
     z.literal(companyRoles[1]),
-    z.literal(companyRoles[2]),
-    z.literal(companyRoles[3]),
   ]),
   portals: z.strictObject({
     External: z.strictObject({
@@ -115,26 +113,15 @@ const manifestSchema = z.strictObject({
       collections: identityCollections,
     }),
     Company: z.strictObject({
-      roles: z.tuple([
-        z.literal(companyRoles[0]),
-        z.literal(companyRoles[1]),
-        z.literal(companyRoles[2]),
-        z.literal(companyRoles[3]),
-      ]),
+      roles: z.tuple([z.literal(companyRoles[0]), z.literal(companyRoles[1])]),
       ui: text,
       collections: identityCollections,
     }),
   }),
-  superAdminManagedRoles: z.tuple([
-    z.literal("Property Owner"),
-    z.literal("Operator"),
-    z.literal("Manager"),
-    z.literal("Reviewer"),
-  ]),
+  superAdminManagedRoles: z.tuple([z.literal("Property Owner"), z.literal("Staff")]),
   superAdminAccountActions: z.tuple([
     z.literal("create"),
     z.literal("assignRole"),
-    z.literal("issueTemporaryPassword"),
     z.literal("resetPassword"),
     z.literal("activate"),
     z.literal("deactivate"),

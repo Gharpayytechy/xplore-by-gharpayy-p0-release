@@ -132,13 +132,13 @@ test(
 
       await login("external", adminEmail, adminPassword, 401);
       const admin = await login("company", adminEmail, adminPassword);
-      const staffEmail = "operator@example.test";
+      const staffEmail = "staff@example.test";
       const initialPassword = secret();
       const staff = {
         email: staffEmail,
-        displayName: "Synthetic Operator",
+        displayName: "Synthetic Staff",
         mobile: "9000000002",
-        role: "Operator",
+        role: "Staff",
         password: initialPassword,
         confirmPassword: initialPassword,
       };
@@ -159,11 +159,13 @@ test(
         cookie: admin.cookie,
         body: withoutPassword,
       });
-      await request("/staff/users", 400, {
-        method: "POST",
-        cookie: admin.cookie,
-        body: { ...staff, role: "Super Admin" },
-      });
+      // Only one Super Admin; retired role values are rejected.
+      for (const role of ["Super Admin", "Operator", "Manager", "Reviewer"])
+        await request("/staff/users", 400, {
+          method: "POST",
+          cookie: admin.cookie,
+          body: { ...staff, role },
+        });
       const created = await request("/staff/users", 200, {
         method: "POST",
         cookie: admin.cookie,
@@ -195,16 +197,29 @@ test(
         body: { currentPassword: permanent, password: replacement, confirmPassword: replacement },
       });
       await login("company", staffEmail, permanent);
-      const list = await request("/staff/users?role=Operator&search=synthetic", 200, {
+      await request("/staff/users?role=Operator", 400, { cookie: admin.cookie });
+      const list = await request("/staff/users?role=Staff&search=synthetic", 200, {
         cookie: admin.cookie,
       });
       assert.equal(list.data.users.length, 1);
+      // A role change revokes live sessions.
       await request(target, 200, {
         method: "PATCH",
         cookie: admin.cookie,
-        body: { role: "Reviewer" },
+        body: { role: "Property Owner" },
       });
       await request("/auth/company/session", 401, { cookie: changed.cookie });
+      await login("company", staffEmail, permanent, 401);
+      await request(target, 400, {
+        method: "PATCH",
+        cookie: admin.cookie,
+        body: { role: "Manager" },
+      });
+      await request(target, 200, {
+        method: "PATCH",
+        cookie: admin.cookie,
+        body: { role: "Staff" },
+      });
       const revoked = await login("company", staffEmail, permanent);
       await request(target + "/revoke", 200, { method: "POST", cookie: admin.cookie });
       await request("/auth/company/session", 401, { cookie: revoked.cookie });
@@ -330,7 +345,7 @@ test(
       await request(`/staff/users/${customer.data.user.id}`, 403, {
         method: "PATCH",
         cookie: superAdmin.cookie,
-        body: { role: "Reviewer" },
+        body: { role: "Staff" },
       });
       await request(target, 400, {
         method: "PATCH",
@@ -357,7 +372,7 @@ test(
         headers: { "X-Role": "Super Admin" },
       });
 
-      for (const role of ["Property Owner", "Operator", "Manager", "Reviewer"]) {
+      for (const role of ["Property Owner", "Staff"]) {
         const email = role.toLowerCase().replaceAll(" ", "-") + "-rbac@example.test";
         const portal = role === "Property Owner" ? "external" : "company";
         const otherPortal = portal === "external" ? "company" : "external";

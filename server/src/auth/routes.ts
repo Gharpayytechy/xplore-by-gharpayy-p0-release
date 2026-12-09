@@ -12,6 +12,7 @@ import {
 } from "./middleware.ts";
 import {
   canUsePortal,
+  companyRoles,
   hasPermission,
   managedRoles,
   permissionsFor,
@@ -37,6 +38,8 @@ const managedRole = z.enum(managedRoles);
 const accountActions = ["reset", "activate", "deactivate", "revoke"] as const;
 const statusInput = z.enum(["Active", "Inactive", "Pending"]);
 const idInput = z.string().regex(/^[a-f0-9]{24}$/i);
+// Guest name and contact number for company roles (D3). Dedupe key and digests stay hidden.
+const guestContact = "+alias +contact.name +contact.phoneE164";
 const confirmed = z
   .strictObject({ ...details, password, confirmPassword: password })
   .refine((value) => value.password === value.confirmPassword);
@@ -44,7 +47,7 @@ const confirmed = z
 const loginInput = z.strictObject({
   email,
   password: z.string().min(1).max(128),
-  role: z.enum(["Customer", "Property Owner", "Super Admin", "Operator", "Manager", "Reviewer"]),
+  role: z.enum(["Customer", "Property Owner", "Super Admin", "Staff"]),
 });
 const changeInput = z
   .strictObject({
@@ -70,6 +73,7 @@ const routePaths = [
   "/auth/:portal/logout",
   "/auth/:portal/password",
   "/staff/users",
+  "/staff/directory",
   "/staff/users/:id",
   "/staff/users/:id/:action",
   "/properties",
@@ -634,6 +638,51 @@ export function createAuthRouter(
     sendData(res, { users: users.slice(0, 25).map(publicUser), hasMore: users.length > 25 });
   });
 
+  // Assignee directory: active Super Admin and Staff, names only, searched and paged on the
+  // server (or fetched by id) so selectors and labels never depend on a capped full list.
+  router.get("/staff/directory", authenticateCompany, async (req, res) => {
+    const actor = principal(authenticated(res));
+    if (!hasPermission(actor, "tasks.view") && !hasPermission(actor, "enquiries.view"))
+      throw new HttpError("FORBIDDEN");
+    const query = input(
+      z.strictObject({
+        search: z.string().trim().max(100).optional(),
+        page: z.coerce.number().int().min(1).max(1000).default(1),
+        ids: z
+          .string()
+          .max(25 * 25)
+          .optional(),
+      }),
+      req.query,
+    );
+    const ids = query.ids ? query.ids.split(",").filter(Boolean) : undefined;
+    if (ids && (ids.length > 25 || ids.some((id) => !idInput.safeParse(id).success)))
+      throw new HttpError("INVALID_BODY");
+    const db = await database();
+    const filter: Record<string, unknown> = { role: { $in: [...companyRoles] } };
+    if (ids) filter._id = { $in: ids };
+    else {
+      filter.status = "Active";
+      if (query.search)
+        filter.displayName = new RegExp(query.search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    }
+    const rows = await db.users
+      .find(filter)
+      .select("_id displayName role status")
+      .sort({ displayName: 1, _id: 1 })
+      .skip(ids ? 0 : (query.page - 1) * 25)
+      .limit(26)
+      .lean<Array<{ _id: unknown; displayName: string; status: string }>>();
+    sendData(res, {
+      people: rows.slice(0, 25).map((row) => ({
+        id: String(row._id),
+        displayName: row.displayName,
+        active: row.status === "Active",
+      })),
+      hasMore: rows.length > 25,
+    });
+  });
+
   router.post("/staff/users", authenticateCompany, permit("accounts.create"), async (req, res) => {
     const db = await database();
     const {
@@ -1180,14 +1229,24 @@ export function createAuthRouter(
         }),
         req.body,
       );
-      const updated = await db.property_ownerships
-        .findOneAndUpdate(
-          { _id: req.params.id, archived: false },
-          { $set: { ...payload, updatedAt: new Date() }, $inc: { revision: 1 } },
-          { returnDocument: "after" },
-        )
-        .lean();
-      if (!updated) throw new HttpError("NOT_FOUND");
+      if (!idInput.safeParse(req.params.id).success) throw new HttpError("NOT_FOUND");
+      // The edit and its audit event commit together, like link and unlink.
+      const updated = await db.connection.transaction(async (tx) => {
+        await authorizeWrite(db, req, tx, "ownership.manage");
+        const row = await db.property_ownerships
+          .findOneAndUpdate(
+            { _id: req.params.id, archived: false },
+            { $set: { ...payload, updatedAt: new Date() }, $inc: { revision: 1 } },
+            { returnDocument: "after", session: tx },
+          )
+          .lean();
+        if (!row) throw new HttpError("NOT_FOUND");
+        await db.audit_events.create(
+          [audited(res, "ownership.update", "property_ownerships", row._id)],
+          { session: tx },
+        );
+        return row;
+      });
       sendData(res, updated);
     },
   );
@@ -1537,10 +1596,13 @@ export function createAuthRouter(
     };
     const term = query.search?.trim();
     if (term) {
-      // Only fields every viewing role receives are searchable. Schema-sensitive fields (alias,
-      // contact) are never returned by this API, so matching on them would leak their values.
+      // Company roles (Super Admin and Staff) may see guest names and contact numbers (D3), so
+      // those fields are searchable here; the dedupe key and digests stay hidden.
       const pattern = new RegExp(escapeRegex(term), "i");
       filter.$or = [
+        { alias: pattern },
+        { "contact.name": pattern },
+        { "contact.phoneE164": pattern },
         { kind: pattern },
         { channel: pattern },
         { campaign: pattern },
@@ -1548,19 +1610,13 @@ export function createAuthRouter(
         ...(idInput.safeParse(term).success ? [{ _id: term }] : []),
       ];
     }
-    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
     const rows = await db.enquiries
       .find(filter)
+      .select(guestContact)
       .sort({ createdAt: -1, _id: -1 })
       .skip((query.page - 1) * 25)
       .limit(26)
       .lean();
-    if (actor.role === "Reviewer")
-      rows.forEach((row: any) => {
-        delete row.contact;
-        delete row.preferences;
-        delete row.customerUserId;
-      });
     sendData(res, { enquiries: rows.slice(0, 25), hasMore: rows.length > 25 });
   });
   router.get("/staff/enquiries/:id", authenticateCompany, async (req, res) => {
@@ -1569,14 +1625,8 @@ export function createAuthRouter(
     if (!hasPermission(actor, "enquiries.view")) throw new HttpError("FORBIDDEN");
     const db = (await database()) as any;
     const filter: any = { _id: req.params.id, archived: false };
-    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
-    const row = await db.enquiries.findOne(filter).lean();
+    const row = await db.enquiries.findOne(filter).select(guestContact).lean();
     if (!row) throw new HttpError("NOT_FOUND");
-    if (actor.role === "Reviewer") {
-      delete row.contact;
-      delete row.preferences;
-      delete row.customerUserId;
-    }
     sendData(res, row);
   });
   router.patch("/staff/enquiries/:id", authenticateCompany, async (req, res) => {
@@ -1594,8 +1644,16 @@ export function createAuthRouter(
       req.body,
     );
     const db = (await database()) as any;
+    if (
+      changes.assigneeId &&
+      !(await db.users.exists({
+        _id: changes.assigneeId,
+        status: "Active",
+        role: { $in: [...companyRoles] },
+      }))
+    )
+      throw new HttpError("INVALID_BODY");
     const filter: any = { _id: req.params.id, archived: false };
-    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
     const row = await db.enquiries
       .findOneAndUpdate(
         filter,
@@ -1624,7 +1682,6 @@ export function createAuthRouter(
     );
     const db = (await database()) as any;
     const filter: any = { _id: req.params.id, archived: false };
-    if (actor.role === "Operator") filter.assigneeId = auth.user._id;
     const current = await db.enquiries.findOne(filter).lean();
     if (!current || !transitionMap[current.stage]?.includes(payload.stage))
       throw new HttpError("CONFLICT");
@@ -1732,7 +1789,7 @@ export function createAuthRouter(
   router.post(
     "/rate-rules/:id/approve",
     authenticateCompany,
-    permit("rate_rules.manage"),
+    permit("rate_rules.approve"),
     async (req, res) => {
       const auth = authenticated(res);
       const db = (await database()) as any;
@@ -1980,7 +2037,7 @@ export function createAuthRouter(
   router.post(
     "/quotes/:id/approve",
     authenticateCompany,
-    permit("quotes.manage"),
+    permit("quotes.approve"),
     async (req, res) => {
       const auth = authenticated(res);
       const db = (await database()) as any;
@@ -2160,7 +2217,7 @@ export function createAuthRouter(
       quote.checkOut <= booking.checkOut;
     return direct || extension ? booking : null;
   }
-  router.post("/invoices", authenticateCompany, permit("finance.manage"), async (req, res) => {
+  router.post("/invoices", authenticateCompany, permit("finance.draft"), async (req, res) => {
     const payload = input(invoicePayload, req.body);
     if (payload.dueDate < payload.documentDate) throw new HttpError("INVALID_BODY");
     if (payload.kind === "Invoice" && !payload.bookingId) throw new HttpError("INVALID_BODY");
@@ -2286,7 +2343,7 @@ export function createAuthRouter(
   router.get("/invoices/:id", authenticateCompany, permit("finance.view"), async (req, res) => {
     input(idInput, req.params.id);
     const db = (await database()) as any;
-    const manage = hasPermission(principal(authenticated(res)), "finance.manage");
+    const manage = hasPermission(principal(authenticated(res)), "finance.draft");
     const invoice = await db.invoices
       .findById(req.params.id)
       .select(manage ? "+issuer.gstin +issuer.address" : "")
@@ -2303,7 +2360,7 @@ export function createAuthRouter(
       heldDepositPaise: totals.heldDepositPaise,
     });
   });
-  router.patch("/invoices/:id", authenticateCompany, permit("finance.manage"), async (req, res) => {
+  router.patch("/invoices/:id", authenticateCompany, permit("finance.draft"), async (req, res) => {
     const payload = input(
       z
         .strictObject({
@@ -2349,7 +2406,7 @@ export function createAuthRouter(
   router.post(
     "/invoices/:id/issue",
     authenticateCompany,
-    permit("finance.manage"),
+    permit("finance.issue"),
     async (req, res) => {
       const db = (await database()) as any;
       const row = await db.connection.transaction(async (tx: ClientSession) => {
@@ -2393,7 +2450,7 @@ export function createAuthRouter(
   router.post(
     "/invoices/:id/void",
     authenticateCompany,
-    permit("finance.manage"),
+    permit("finance.issue"),
     async (req, res) => {
       const p = input(z.strictObject({ reason: z.string().trim().min(1).max(500) }), req.body);
       const db = (await database()) as any;
@@ -2452,7 +2509,14 @@ export function createAuthRouter(
       if (v.kind === "Collection" && v.originalPaymentId) issue("originalPaymentId");
       if (v.referenceKey && !v.method) issue("referenceKey");
     });
-  router.post("/payments", authenticateCompany, permit("finance.manage"), async (req, res) => {
+  router.post("/payments", authenticateCompany, permit("finance.collect"), async (req, res) => {
+    // Refunds and credits move money back to the guest: Super Admin only. Checked before the
+    // body is parsed, so anything other than a plain collection is refused without the right.
+    if (
+      (req.body as { kind?: unknown } | undefined)?.kind !== "Collection" &&
+      !hasPermission(principal(authenticated(res)), "finance.adjust")
+    )
+      throw new HttpError("FORBIDDEN");
     const payload = input(paymentPayload, req.body);
     if (payload.businessDate > businessToday()) throw new HttpError("INVALID_BODY");
     const db = (await database()) as any;
@@ -2566,7 +2630,7 @@ export function createAuthRouter(
       !(await db.users.exists({
         _id: p.assigneeId,
         status: "Active",
-        role: { $in: ["Super Admin", "Manager", "Operator", "Reviewer"] },
+        role: { $in: [...companyRoles] },
       }))
     )
       throw new HttpError("CONFLICT");
@@ -2762,7 +2826,7 @@ export function createAuthRouter(
   router.post(
     "/cohorts/:id/:decision",
     authenticateCompany,
-    permit("cohorts.manage"),
+    permit("cohorts.approve"),
     async (req, res) => {
       const decision = input(z.enum(["approve", "decline"]), req.params.decision);
       const db = (await database()) as any;
@@ -3126,7 +3190,7 @@ export function createAuthRouter(
    * The snapshot must carry exactly the approved rate combination the server prices for the
    * stay (coverage, precedence, validity, package eligibility and amounts), the rent line must
    * equal the priced rent, and discounts stay within the approved limit. Custom pricing needs
-   * an explicit reason and an approver holding quotes.manage; a client flag alone grants nothing.
+   * an explicit reason and an approver holding quotes.approve (Super Admin); a client flag alone grants nothing.
    */
   async function validateAppliedRates(
     db: any,
@@ -3149,7 +3213,7 @@ export function createAuthRouter(
     const supplied = snapshot.appliedRates.map(appliedKey).sort();
     if (expected.length !== supplied.length || expected.some((k, i) => k !== supplied[i]))
       throw new HttpError("INVALID_BODY");
-    if (snapshot.customApproved && !hasPermission(actor, "quotes.manage"))
+    if (snapshot.customApproved && !hasPermission(actor, "quotes.approve"))
       throw new HttpError("FORBIDDEN");
     const rent = snapshot.lines[0];
     if (!rent) throw new HttpError("INVALID_BODY");
@@ -3302,7 +3366,7 @@ export function createAuthRouter(
   router.post(
     "/quotes/:id/share",
     authenticateCompany,
-    permit("quotes.manage"),
+    permit("quotes.share"),
     async (req, res) => {
       const db = (await database()) as any;
       const row = await db.quotes

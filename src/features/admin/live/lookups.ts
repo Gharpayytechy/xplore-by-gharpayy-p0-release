@@ -179,19 +179,24 @@ export interface Person {
   role?: string | undefined;
   status?: string | undefined;
 }
-/** Active staff who can hold enquiries (Property Owner accounts are external). */
-export const staffLoader: Loader = async (search, page) => {
-  const result = await api<{ users: Person[]; hasMore: boolean }>(
-    `/staff/users?${query({ status: "Active", search: search.trim(), page })}`,
+/** Directory of company people who can hold work (Super Admin and Staff), names only. */
+async function fetchPeople(params: { search?: string; page?: number; ids?: string[] }) {
+  return api<{
+    people: Array<{ id: string; displayName: string; active: boolean }>;
+    hasMore: boolean;
+  }>(
+    `/staff/directory?${query({
+      search: params.search?.trim(),
+      page: params.page,
+      ids: params.ids?.join(","),
+    })}`,
   );
+}
+/** Active Super Admin and Staff accounts, searched and paged on the server. */
+export const staffLoader: Loader = async (search, page) => {
+  const result = await fetchPeople({ search, page });
   return {
-    options: result.users
-      .filter((u) => u.role !== "Property Owner")
-      .map((u) => ({
-        value: u.id,
-        label: u.displayName,
-        hint: [u.role, u.email].filter(Boolean).join(" · "),
-      })),
+    options: result.people.map((u) => ({ value: u.id, label: u.displayName })),
     hasMore: result.hasMore,
   };
 };
@@ -221,30 +226,34 @@ export const ownerLoader: Loader = async (search, page) => {
 };
 
 /**
- * Names of every active staff member, for assignee columns. The list API pages by 25, so pages
- * are read until exhausted (bounded at 500 accounts). Only for roles with accounts.list.
+ * Names for the assignee IDs on screen, fetched by ID in batches of 25 from the directory, so
+ * there is no cap on how many accounts exist. Inactive people keep their names.
  */
-export function useStaffNames(enabled: boolean) {
-  const [staff, setStaff] = useState<Person[]>([]);
+export function useStaffNames(ids: unknown[], enabled = true) {
+  const [names, setNames] = useState<Record<string, string>>({});
+  const key = [...new Set(ids.map((id) => text(id)).filter((id) => /^[a-f0-9]{24}$/i.test(id)))]
+    .sort()
+    .join(",");
   useEffect(() => {
-    if (!enabled) return;
+    if (!key || !enabled) return;
     let current = true;
-    void (async () => {
-      const all: Person[] = [];
-      for (let page = 1; page <= 20; page++) {
-        const r = await api<{ users: Person[]; hasMore: boolean }>(
-          `/staff/users?status=Active&page=${page}`,
-        );
-        all.push(...r.users.filter((u) => u.role !== "Property Owner"));
-        if (!r.hasMore) break;
-      }
-      if (current) setStaff(all);
-    })().catch(() => undefined);
+    const missing = key.split(",").filter((id) => !(id in names));
+    const batches: string[][] = [];
+    for (let i = 0; i < missing.length; i += 25) batches.push(missing.slice(i, i + 25));
+    void Promise.all(batches.map((ids) => fetchPeople({ ids })))
+      .then((results) => {
+        if (!current) return;
+        const found: Record<string, string> = {};
+        for (const r of results) for (const p of r.people) found[p.id] = p.displayName;
+        if (Object.keys(found).length) setNames((prev) => ({ ...prev, ...found }));
+      })
+      .catch(() => undefined);
     return () => {
       current = false;
     };
-  }, [enabled]);
-  return staff;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, enabled]);
+  return names;
 }
 
 /** Labels for enquiries referenced by ID (role scope applies; unreadable ones stay unnamed). */
