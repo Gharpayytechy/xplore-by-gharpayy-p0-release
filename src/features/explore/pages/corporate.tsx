@@ -9,11 +9,36 @@ import {
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Building2 } from "lucide-react";
 import { useState } from "react";
+import { api, submitEnquiry } from "@/features/auth/api";
 
 export function CorporatePage() {
   const [team, setTeam] = useState(4);
   const [locality, setLocality] = useState("Bellandur");
   const [show, setShow] = useState(false);
+  const [status, setStatus] = useState("");
+  const submit = async () => {
+    setStatus("Submitting…");
+    try {
+      const session = await api<{ user: { role: string } }>("/auth/external/session");
+      if (session.user.role !== "Customer")
+        throw new Error("Sign in with a customer account first.");
+      await submitEnquiry({
+        kind: "Corporate",
+        alias: "Corporate team stay",
+        channel: "Web",
+        consent: {
+          state: "Recorded",
+          recordedAt: new Date().toISOString(),
+          noticeVersion: "xplore-web-v1",
+        },
+        preferences: { team, locality },
+        intakeKeyDigest: `corporate-${team}-${locality}`,
+      });
+      setStatus("Enquiry submitted.");
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : "Submission failed.");
+    }
+  };
   const search = { ...searchDefaults, q: locality, guests: team };
   const results = filterStays(search);
   return (
@@ -69,6 +94,9 @@ export function CorporatePage() {
           </Button>
           <Button variant="outline" className="w-full mt-3" onClick={() => setShow(true)}>
             Explore team options <ArrowRight />
+          </Button>
+          <Button variant="outline" className="w-full mt-3" onClick={() => void submit()}>
+            {status || "Submit enquiry after sign in"}
           </Button>
         </div>
       </div>
