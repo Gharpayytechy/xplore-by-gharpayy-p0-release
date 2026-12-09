@@ -25,6 +25,30 @@ export interface Session {
   mustChangePassword: boolean;
   permissions: string[];
 }
+export interface PublicProperty {
+  publicId: string;
+  name: string;
+  locality: string;
+  zone?: string;
+  landmark?: string;
+  roomOptions: string[];
+  publishedFacts: string[];
+  photos: Array<{
+    assetKey: string;
+    alt: string;
+    sourceUrl: string;
+    matchedHeading: string;
+    verifiedOn: string;
+  }>;
+  sourceUrl?: string;
+  retrievedOn?: string;
+}
+export interface CatalogueResponse {
+  properties: PublicProperty[];
+}
+export const catalogue = () => api<CatalogueResponse>("/catalogue");
+export const catalogueProperty = (publicId: string) =>
+  api<PublicProperty>(`/catalogue/${encodeURIComponent(publicId)}`);
 
 export class ApiError extends Error {
   readonly status: number;

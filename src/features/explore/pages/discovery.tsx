@@ -1,11 +1,9 @@
 import { Button } from "@/components/ui/button";
 import { HeroBackgroundSlideshow } from "@/features/explore/components/hero-background-slideshow";
 import { SearchBar } from "@/features/explore/components/search-controls";
-import { StayCard } from "@/features/explore/components/stay-card";
 import { heroSlides } from "@/features/explore/data/hero-slides";
 import { personas, personaSearch } from "@/features/explore/data/personas";
 import {
-  inventory,
   localities,
   money,
   monthlyPgBands,
@@ -14,8 +12,19 @@ import {
 import { PersonaStrip, WhyXplore } from "@/features/explore/pages/journeys";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Building2, Check, Home, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { catalogue, type PublicProperty } from "@/features/auth/api";
 
 export function DiscoveryPage() {
+  const [properties, setProperties] = useState<PublicProperty[]>([]);
+  const [catalogueError, setCatalogueError] = useState<string | null>(null);
+  useEffect(() => {
+    void catalogue()
+      .then((result) => setProperties(result.properties))
+      .catch((error: unknown) =>
+        setCatalogueError(error instanceof Error ? error.message : "Catalogue unavailable."),
+      );
+  }, []);
   const navigate = useNavigate();
   const relocationPersona = personas.find((persona) => persona.slug === "relocating-employee");
   const relocationSearch = relocationPersona ? personaSearch(relocationPersona) : searchDefaults;
@@ -66,10 +75,16 @@ export function DiscoveryPage() {
           </Button>
         </div>
         <div className="stay-grid">
-          {inventory.slice(0, 4).map((stay) => (
-            <StayCard stay={stay} key={stay.id} />
+          {properties.map((property) => (
+            <article className="stay-card" key={property.publicId}>
+              <h3>{property.name}</h3>
+              <p>{property.locality}</p>
+              <p>{property.publishedFacts.slice(0, 2).join(" · ")}</p>
+            </article>
           ))}
         </div>
+        {catalogueError && <p role="alert">{catalogueError}</p>}
+        {!catalogueError && properties.length === 0 && <p>Published properties are loading.</p>}
         <p className="demo-inline">
           Rates and availability confirmed for your dates. Published monthly PG guidance is separate
           from your exact xplore quote.
