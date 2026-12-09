@@ -8,6 +8,7 @@ import {
   fields,
   ownEnquiries,
   PermissionsContext,
+  safeReturnUrl,
   type Portal,
   type Session,
 } from "./api";
@@ -34,7 +35,12 @@ export function AuthForm({ portal, register = false }: { portal: Portal; registe
     setError("");
     try {
       await api(register ? "/auth/register" : `/auth/${portal}/login`, "POST", values);
-      window.location.assign(register ? "/login" : next);
+      const returnTo = safeReturnUrl(new URLSearchParams(window.location.search).get("returnTo"));
+      if (register) {
+        window.location.assign(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+      } else {
+        window.location.assign(returnTo === "/account" && portal === "company" ? next : returnTo);
+      }
     } catch (error) {
       setError(message(error));
     } finally {
@@ -100,7 +106,11 @@ export function AuthForm({ portal, register = false }: { portal: Portal; registe
         </Button>
         {portal === "external" &&
           (register ? (
-            <Link to="/login">Sign in</Link>
+            <a
+              href={`/login?returnTo=${encodeURIComponent(safeReturnUrl(new URLSearchParams(window.location.search).get("returnTo")))}`}
+            >
+              Sign in
+            </a>
           ) : (
             <Link to="/register">Create a customer account</Link>
           ))}

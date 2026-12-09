@@ -105,15 +105,15 @@ export function RequirementForm({
         preferences: {
           area: r.area,
           landmark: r.landmark,
-          roomType: r.roomType,
+          roomType: r.accommodation,
           purpose: r.purpose,
           notes: r.notes,
-          checkIn: r.checkIn,
-          checkOut: r.checkOut,
+          checkIn: r.from,
+          checkOut: r.from ? addNights(r.from, r.nights) : undefined,
           guests: r.guests,
           units: r.units,
         },
-        intakeKeyDigest: `web-${r.purpose}-${r.checkIn}-${r.checkOut}-${r.area}`,
+        intakeKeyDigest: `web-${r.purpose}-${r.from}-${r.nights}-${r.area}`,
       };
       await submitEnquiry(payload);
       setSubmission("success");
