@@ -1,4 +1,4 @@
-import { QuotesPage } from "@/features/finance/pages/quotations";
+import { LiveCommercialPage } from "@/features/admin/pages/live-commercial";
 import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/admin/quotes")({
@@ -15,5 +15,5 @@ export const Route = createFileRoute("/admin/quotes")({
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
-  component: QuotesPage,
+  component: () => <LiveCommercialPage kind="quotes" />,
 });

@@ -1,4 +1,4 @@
-import { RelocationPage } from "@/features/admin/pages/relocation";
+import { LiveBusinessPage } from "@/features/admin/pages/live-business";
 import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/admin/relocation")({
@@ -15,5 +15,5 @@ export const Route = createFileRoute("/admin/relocation")({
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
-  component: RelocationPage,
+  component: () => <LiveBusinessPage kind="cohorts" />,
 });

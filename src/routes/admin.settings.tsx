@@ -1,4 +1,4 @@
-import { SettingsPage } from "@/features/admin/pages/settings";
+import { LiveBusinessPage } from "@/features/admin/pages/live-business";
 import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/admin/settings")({
@@ -15,5 +15,5 @@ export const Route = createFileRoute("/admin/settings")({
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
-  component: SettingsPage,
+  component: () => <LiveBusinessPage kind="settings" />,
 });

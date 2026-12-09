@@ -1,4 +1,4 @@
-import { BookingsPage } from "@/features/admin/pages/bookings";
+import { LiveCommercialPage } from "@/features/admin/pages/live-commercial";
 import { exploreHead } from "@/lib/page-meta";
 import { createFileRoute } from "@tanstack/react-router";
 export const Route = createFileRoute("/admin/bookings")({
@@ -15,5 +15,5 @@ export const Route = createFileRoute("/admin/bookings")({
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
-  component: BookingsPage,
+  component: () => <LiveCommercialPage kind="bookings" />,
 });
